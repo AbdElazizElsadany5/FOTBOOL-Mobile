@@ -1,0 +1,49 @@
+import "react-native-gesture-handler";
+import "./global.css";
+import React from "react";
+import { Platform, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { NavigationContainer, DarkTheme } from "@react-navigation/native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import RootNavigator from "@/navigation/RootNavigator";
+import { useAppFonts } from "@/theme/fonts";
+import { colors } from "@/theme/tokens";
+import { MAX_FRAME_WIDTH } from "@/theme/useFrame";
+
+const queryClient = new QueryClient();
+
+const navTheme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.pitch, card: colors.pitch, primary: colors.neon, text: colors.ink },
+};
+
+export default function App() {
+  const fontsLoaded = useAppFonts();
+
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.pitch }} />;
+
+  const app = (
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.pitch }}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <NavigationContainer theme={navTheme}>
+            <StatusBar style="light" />
+            <RootNavigator />
+          </NavigationContainer>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+
+  // على الويب: التطبيق بيتعرض كإطار موبايل متوسّط بدل ما يتمدد على عرض الديسكتوب
+  if (Platform.OS === "web") {
+    return (
+      <View style={{ flex: 1, alignItems: "center", backgroundColor: "#020304" }}>
+        <View style={{ flex: 1, width: "100%", maxWidth: MAX_FRAME_WIDTH, overflow: "hidden", backgroundColor: colors.pitch }}>{app}</View>
+      </View>
+    );
+  }
+  return app;
+}

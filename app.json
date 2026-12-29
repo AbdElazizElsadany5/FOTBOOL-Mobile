@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "FootballVerse",
+    "slug": "footballverse",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#05070A",
+    "splash": {
+      "backgroundColor": "#05070A"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.footballverse.app"
+    },
+    "android": {
+      "package": "com.footballverse.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#05070A"
+      }
+    },
+    "plugins": [
+      "expo-font"
+    ],
+    "experiments": {
+      "tsconfigPaths": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "backgroundColor": "#05070A"
+    }
+  }
+}

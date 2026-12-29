@@ -1,0 +1,79 @@
+import React from "react";
+import { View, Text, Pressable } from "react-native";
+import { createBottomTabNavigator, BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import { BlurView } from "expo-blur";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import HomeScreen from "@/screens/home/HomeScreen";
+import MatchesScreen from "@/screens/matches/MatchesScreen";
+import PlayersScreen from "@/screens/players/PlayersScreen";
+import FantasyScreen from "@/screens/fantasy/FantasyScreen";
+import ProfileScreen from "@/screens/profile/ProfileScreen";
+import { colors, fonts } from "@/theme/tokens";
+import type { TabParamList } from "@/navigation/types";
+
+const Tab = createBottomTabNavigator<TabParamList>();
+
+const TAB_CONFIG: Record<
+  keyof TabParamList,
+  { label: string; active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap }
+> = {
+  Home: { label: "الرئيسية", active: "home", inactive: "home-outline" },
+  Matches: { label: "المباريات", active: "football", inactive: "football-outline" },
+  Players: { label: "اللاعبون", active: "people", inactive: "people-outline" },
+  Fantasy: { label: "فانتازي", active: "trophy", inactive: "trophy-outline" },
+  Profile: { label: "حسابي", active: "person", inactive: "person-outline" },
+};
+
+function GlassTabBar({ state, navigation }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: Math.max(insets.bottom, 12) }}>
+      <View style={{ borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder }}>
+        <BlurView
+          intensity={44}
+          tint="dark"
+          style={{ flexDirection: "row-reverse", paddingVertical: 8, paddingHorizontal: 6, backgroundColor: "rgba(9,14,11,0.82)" }}
+        >
+          {state.routes.map((route, i) => {
+            const focused = state.index === i;
+            const name = route.name as keyof TabParamList;
+            const cfg = TAB_CONFIG[name];
+            const onPress = () => {
+              const e = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+              if (!focused && !e.defaultPrevented) navigation.navigate(route.name as never);
+            };
+            return (
+              <Pressable key={route.key} onPress={onPress} style={{ flex: 1, alignItems: "center", paddingVertical: 6, gap: 2 }}>
+                <Ionicons name={focused ? cfg.active : cfg.inactive} size={21} color={focused ? colors.neon : colors.muted} />
+                <Text style={{ fontFamily: focused ? fonts.bold : fonts.medium, fontSize: 10, lineHeight: 16, color: focused ? colors.neon : colors.muted }}>
+                  {cfg.label}
+                </Text>
+                <View
+                  style={{
+                    width: 4,
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: focused ? colors.neon : "transparent",
+                  }}
+                />
+              </Pressable>
+            );
+          })}
+        </BlurView>
+      </View>
+    </View>
+  );
+}
+
+export default function MainTabs() {
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <GlassTabBar {...props} />}>
+      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="Matches" component={MatchesScreen} />
+      <Tab.Screen name="Players" component={PlayersScreen} />
+      <Tab.Screen name="Fantasy" component={FantasyScreen} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+}
