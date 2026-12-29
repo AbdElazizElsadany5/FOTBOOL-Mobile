@@ -46,7 +46,11 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     void load(false);
-  }, [load]);
+    if (!token) return;
+    // Auto-refresh notifications every 20 seconds while screen is mounted
+    const timer = setInterval(() => void load(false), 20_000);
+    return () => clearInterval(timer);
+  }, [load, token]);
 
   const unread = items.filter((n) => n.unread).length;
 
@@ -66,11 +70,16 @@ export default function NotificationsScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
         <ScreenTopBar title="الإشعارات" />
 
-        {unread > 0 && (
-          <View style={{ paddingHorizontal: 18, paddingBottom: 10, alignItems: "flex-start" }}>
-            <Pressable onPress={() => void markAll()}>
-              <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>تحديد الكل كمقروء ({unread})</Text>
-            </Pressable>
+        {token && (
+          <View style={{ paddingHorizontal: 18, paddingBottom: 8, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11 }}>
+              ● تحديث تلقائي مباشر (20ث)
+            </Text>
+            {unread > 0 && (
+              <Pressable onPress={() => void markAll()}>
+                <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 12 }}>تحديد الكل كمقروء ({unread})</Text>
+              </Pressable>
+            )}
           </View>
         )}
 

@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import RootNavigator from "@/navigation/RootNavigator";
+import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import { useAppFonts } from "@/theme/fonts";
 import { colors } from "@/theme/tokens";
 import { MAX_FRAME_WIDTH } from "@/theme/useFrame";
@@ -31,6 +32,7 @@ export default function App() {
           <NavigationContainer theme={navTheme}>
             <StatusBar style="light" />
             <RootNavigator />
+            <LiveNotificationBanner />
           </NavigationContainer>
         </QueryClientProvider>
       </SafeAreaProvider>
