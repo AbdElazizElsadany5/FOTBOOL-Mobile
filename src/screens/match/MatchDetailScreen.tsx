@@ -66,14 +66,14 @@ export default function MatchDetailScreen({ route }: Props) {
         ) : (
           <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 60, gap: 16 }} showsVerticalScrollIndicator={false}>
             <GlassCard accent="neon">
-              <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "center" }}>{homeTitle}</Text>
-                <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.45)" }}>
-                  <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 32 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <Text numberOfLines={2} style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>{homeTitle}</Text>
+                <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.45)" }}>
+                  <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 26 }}>
                     {homeGoals !== null && awayGoals !== null ? `${homeGoals} : ${awayGoals}` : "VS"}
                   </Text>
                 </View>
-                <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "center" }}>{awayTitle}</Text>
+                <Text numberOfLines={2} style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>{awayTitle}</Text>
               </View>
               {detail?.venue ? (
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "center", marginTop: 10 }}>

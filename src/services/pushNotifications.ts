@@ -16,6 +16,11 @@ Notifications.setNotificationHandler({
 });
 
 let responseSub: Notifications.EventSubscription | null = null;
+let lastRegisteredPushToken: string | null = null;
+
+export function getLastRegisteredPushToken(): string | null {
+  return lastRegisteredPushToken;
+}
 
 export async function ensureAndroidNotificationChannels(): Promise<void> {
   if (Platform.OS !== "android") return;
@@ -67,6 +72,7 @@ export async function registerForPushNotifications(authToken?: string | null): P
     const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
     const expoPushToken = tokenRes.data;
     if (!expoPushToken) return null;
+    lastRegisteredPushToken = expoPushToken;
 
     const appVersion = Constants?.expoConfig?.version || "0.2.0";
     const headers: Record<string, string> = { "Content-Type": "application/json" };

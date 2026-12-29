@@ -28,12 +28,12 @@ const TAB_CONFIG: Record<
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: Math.max(insets.bottom, 12) }}>
-      <View style={{ borderRadius: 32, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: 10, bottom: Math.max(insets.bottom, 8) }}>
+      <View style={{ borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder }}>
         <BlurView
           intensity={44}
           tint="dark"
-          style={{ flexDirection: "row-reverse", paddingVertical: 8, paddingHorizontal: 6, backgroundColor: "rgba(9,14,11,0.82)" }}
+          style={{ flexDirection: "row-reverse", paddingVertical: 6, paddingHorizontal: 4, backgroundColor: "rgba(9,14,11,0.92)" }}
         >
           {state.routes.map((route, i) => {
             const focused = state.index === i;
@@ -44,9 +44,14 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               if (!focused && !e.defaultPrevented) navigation.navigate(route.name as never);
             };
             return (
-              <Pressable key={route.key} onPress={onPress} style={{ flex: 1, alignItems: "center", paddingVertical: 6, gap: 2 }}>
-                <Ionicons name={focused ? cfg.active : cfg.inactive} size={21} color={focused ? colors.neon : colors.muted} />
-                <Text style={{ fontFamily: focused ? fonts.bold : fonts.medium, fontSize: 10, lineHeight: 16, color: focused ? colors.neon : colors.muted }}>
+              <Pressable key={route.key} onPress={onPress} style={{ flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 5, gap: 2 }}>
+                <Ionicons name={focused ? cfg.active : cfg.inactive} size={20} color={focused ? colors.neon : colors.muted} />
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  style={{ fontFamily: focused ? fonts.bold : fonts.medium, fontSize: 10, lineHeight: 15, color: focused ? colors.neon : colors.muted }}
+                >
                   {cfg.label}
                 </Text>
                 <View

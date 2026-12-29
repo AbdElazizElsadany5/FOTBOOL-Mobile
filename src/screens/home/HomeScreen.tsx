@@ -17,6 +17,7 @@ import GlassCard from "@/components/GlassCard";
 import SectionHeader from "@/components/SectionHeader";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
+import { useFrame } from "@/theme/useFrame";
 import { colors, fonts, radius } from "@/theme/tokens";
 import {
   WORLD_COMPETITIONS,
@@ -33,6 +34,8 @@ export default function HomeScreen() {
   const navigation = useMainNav();
   const tabsNav = useNavigation<any>();
   const user = useAppStore((s) => s.user);
+  const { width } = useFrame();
+  const cardWidth = Math.min(Math.max(width - 68, 210), 255);
 
   const [liveMatches, setLiveMatches] = useState<UnifiedMatch[]>([]);
   const [news, setNews] = useState<LiveNewsItem[]>([]);
@@ -196,8 +199,8 @@ export default function HomeScreen() {
                         key={m.id}
                         onPress={() => tabsNav.navigate("Matches")}
                         style={{
-                          width: 240,
-                          padding: 14,
+                          width: cardWidth,
+                          padding: 13,
                           borderRadius: 18,
                           backgroundColor: colors.card,
                           borderWidth: 1,
@@ -213,14 +216,14 @@ export default function HomeScreen() {
                             {isLive ? "● مباشر" : m.state === "finished" ? "انتهت" : "قادمة"}
                           </Text>
                         </View>
-                        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right" }} numberOfLines={1}>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "left" }} numberOfLines={1}>
                             {m.home.name}
                           </Text>
                           <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 19 }}>
                             {m.state === "upcoming" ? "VS" : `${m.goals.home ?? 0}:${m.goals.away ?? 0}`}
                           </Text>
-                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "left" }} numberOfLines={1}>
+                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right" }} numberOfLines={1}>
                             {m.away.name}
                           </Text>
                         </View>

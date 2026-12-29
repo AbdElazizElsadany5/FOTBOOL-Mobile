@@ -320,7 +320,12 @@ export default function MatchesScreen() {
                     const isLive = m.state === "live";
                     const isFinished = m.state === "finished";
                     const timeTxt = m.kickoff
-                      ? new Date(m.kickoff).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit", hour12: true })
+                      ? new Date(m.kickoff).toLocaleTimeString("ar-EG", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                          hour12: true,
+                          numberingSystem: "latn",
+                        })
                       : "";
                     const statusLabel = isLive
                       ? m.status === "HT" || m.clockLabel === "HT"
@@ -367,7 +372,7 @@ export default function MatchesScreen() {
                           </View>
                         </View>
 
-                        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
                             <ClubBadge uri={m.home.photo} name={m.home.name} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>

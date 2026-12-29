@@ -6,7 +6,26 @@ import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { mobileContentApi, type ServerNotification } from "@/services/api";
+import { getServerOrigin, mobileContentApi, type ServerNotification } from "@/services/api";
+import { getLastRegisteredPushToken } from "@/services/pushNotifications";
+
+const CLUB_ALERT_OPTIONS: Array<{ slug: string; label: string }> = [
+  { slug: "al-ahly", label: "الأهلي" },
+  { slug: "zamalek", label: "الزمالك" },
+  { slug: "pyramids", label: "بيراميدز" },
+  { slug: "al-hilal", label: "الهلال" },
+  { slug: "al-nassr", label: "النصر" },
+  { slug: "al-ittihad", label: "الاتحاد" },
+  { slug: "real-madrid", label: "ريال مدريد" },
+  { slug: "barcelona", label: "برشلونة" },
+  { slug: "liverpool", label: "ليفربول" },
+  { slug: "man-city", label: "مان سيتي" },
+  { slug: "arsenal", label: "أرسنال" },
+  { slug: "chelsea", label: "تشيلسي" },
+  { slug: "tottenham", label: "توتنهام" },
+  { slug: "bayern", label: "بايرن" },
+  { slug: "psg", label: "باريس" },
+];
 
 const TYPE: Record<ServerNotification["type"], { icon: keyof typeof Ionicons.glyphMap; color: string }> = {
   goal: { icon: "football", color: colors.neon },
@@ -19,8 +38,44 @@ const TYPE: Record<ServerNotification["type"], { icon: keyof typeof Ionicons.gly
 export default function NotificationsScreen() {
   const token = useAppStore((s) => s.token);
   const [items, setItems] = useState<ServerNotification[]>([]);
+  const [favClubs, setFavClubs] = useState<string[]>([]);
+  const [savingFavs, setSavingFavs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const loadPrefs = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const pt = getLastRegisteredPushToken();
+      const qs = pt ? `?token=${encodeURIComponent(pt)}` : "";
+      const res = await fetch(`${getServerOrigin()}/api/notifications/preferences${qs}`, { headers });
+      if (res.ok) {
+        const j = await res.json();
+        if (Array.isArray(j?.data?.favoriteTeams)) setFavClubs(j.data.favoriteTeams);
+      }
+    } catch {}
+  }, [token]);
+
+  const toggleClub = async (slug: string) => {
+    const next = favClubs.includes(slug) ? favClubs.filter((s) => s !== slug) : [...favClubs, slug];
+    setFavClubs(next);
+    setSavingFavs(true);
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const pt = getLastRegisteredPushToken();
+      await fetch(`${getServerOrigin()}/api/notifications/preferences`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ favoriteTeams: next, ...(pt ? { token: pt } : {}) }),
+      });
+    } catch {
+      setFavClubs(favClubs);
+    } finally {
+      setSavingFavs(false);
+    }
+  };
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -46,11 +101,12 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     void load(false);
+    void loadPrefs();
     if (!token) return;
     // Auto-refresh notifications every 20 seconds while screen is mounted
     const timer = setInterval(() => void load(false), 20_000);
     return () => clearInterval(timer);
-  }, [load, token]);
+  }, [load, loadPrefs, token]);
 
   const unread = items.filter((n) => n.unread).length;
 
@@ -88,6 +144,49 @@ export default function NotificationsScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.neon} />}
         >
+          {/* Favorite Clubs Instant Match Alerts */}
+          <View
+            style={{
+              padding: 13,
+              borderRadius: radius.md,
+              backgroundColor: colors.card,
+              borderWidth: 1,
+              borderColor: colors.cardBorder,
+              gap: 8,
+            }}
+          >
+            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>
+              ⚽ أندية الإشعارات الفورية ({favClubs.length})
+            </Text>
+            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+              اختر أنديتك المفضلة ليصلك إشعار فوري بالأهداف ونهاية المباراة:
+            </Text>
+            <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+              {CLUB_ALERT_OPTIONS.map((c) => {
+                const active = favClubs.includes(c.slug);
+                return (
+                  <Pressable
+                    key={c.slug}
+                    disabled={savingFavs}
+                    onPress={() => void toggleClub(c.slug)}
+                    style={{
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: active ? colors.neon : "rgba(255,255,255,0.06)",
+                      borderWidth: 1,
+                      borderColor: active ? colors.neon : colors.cardBorder,
+                    }}
+                  >
+                    <Text style={{ color: active ? "#04130A" : colors.ink, fontFamily: fonts.bold, fontSize: 11 }}>
+                      {active ? "✓ " : "+ "}
+                      {c.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           {loading ? (
             <ActivityIndicator size="large" color={colors.neon} style={{ marginTop: 40 }} />
           ) : !token ? (
