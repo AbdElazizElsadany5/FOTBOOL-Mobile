@@ -11,6 +11,7 @@ import RootNavigator from "@/navigation/RootNavigator";
 import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import AppUpdatePrompt from "@/components/AppUpdatePrompt";
 import { registerForPushNotifications } from "@/services/pushNotifications";
+import { registerBackgroundAlertsTask, runAlertsCheck } from "@/services/backgroundAlerts";
 import { useAppStore } from "@/store/useAppStore";
 import { useAppFonts } from "@/theme/fonts";
 import { colors } from "@/theme/tokens";
@@ -36,6 +37,8 @@ export default function App() {
   useEffect(() => {
     if (hydrated) {
       void registerForPushNotifications(token);
+      void registerBackgroundAlertsTask();
+      void runAlertsCheck();
     }
   }, [token, hydrated]);
 

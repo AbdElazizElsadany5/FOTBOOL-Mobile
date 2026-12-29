@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { getServerOrigin, mobileContentApi, type ServerNotification } from "@/services/api";
 import { getLastRegisteredPushToken } from "@/services/pushNotifications";
+import { loadLocalFavoriteTeams, saveLocalFavoriteTeams, showLocalSystemNotification } from "@/services/backgroundAlerts";
 
 const CLUB_ALERT_OPTIONS: Array<{ slug: string; label: string }> = [
   { slug: "al-ahly", label: "الأهلي" },
@@ -44,6 +45,8 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const loadPrefs = useCallback(async () => {
+    const local = await loadLocalFavoriteTeams();
+    if (local.length) setFavClubs(local);
     try {
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
@@ -52,7 +55,10 @@ export default function NotificationsScreen() {
       const res = await fetch(`${getServerOrigin()}/api/notifications/preferences${qs}`, { headers });
       if (res.ok) {
         const j = await res.json();
-        if (Array.isArray(j?.data?.favoriteTeams)) setFavClubs(j.data.favoriteTeams);
+        if (Array.isArray(j?.data?.favoriteTeams) && j.data.favoriteTeams.length) {
+          setFavClubs(j.data.favoriteTeams);
+          void saveLocalFavoriteTeams(j.data.favoriteTeams);
+        }
       }
     } catch {}
   }, [token]);
@@ -60,6 +66,7 @@ export default function NotificationsScreen() {
   const toggleClub = async (slug: string) => {
     const next = favClubs.includes(slug) ? favClubs.filter((s) => s !== slug) : [...favClubs, slug];
     setFavClubs(next);
+    void saveLocalFavoriteTeams(next);
     setSavingFavs(true);
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -71,7 +78,7 @@ export default function NotificationsScreen() {
         body: JSON.stringify({ favoriteTeams: next, ...(pt ? { token: pt } : {}) }),
       });
     } catch {
-      setFavClubs(favClubs);
+      // Keep local preference saved for zero-Firebase background alerts!
     } finally {
       setSavingFavs(false);
     }
@@ -158,6 +165,27 @@ export default function NotificationsScreen() {
             <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>
               ⚽ أندية الإشعارات الفورية ({favClubs.length})
             </Text>
+            <Pressable
+              onPress={() =>
+                void showLocalSystemNotification(
+                  "تجربة إشعار أندرويد خارجي",
+                  "لو ظهر الإشعار ده بصوت واهتزاز بره التطبيق يبقى نظام الإشعارات بدون Firebase شغّال 100%!"
+                )
+              }
+              style={{
+                alignSelf: "flex-end",
+                paddingHorizontal: 12,
+                paddingVertical: 5,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: "rgba(57,255,136,0.4)",
+                backgroundColor: "rgba(57,255,136,0.1)",
+              }}
+            >
+              <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11 }}>
+                اختبار إشعار على جهازي الآن
+              </Text>
+            </Pressable>
             <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
               اختر أنديتك المفضلة ليصلك إشعار فوري بالأهداف ونهاية المباراة:
             </Text>

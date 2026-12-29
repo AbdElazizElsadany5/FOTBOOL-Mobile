@@ -2,7 +2,7 @@
   "expo": {
     "name": "FootballVerse",
     "slug": "footballverse",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -45,7 +45,8 @@
           "icon": "./assets/icon.png",
           "color": "#39FF88"
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "tsconfigPaths": true

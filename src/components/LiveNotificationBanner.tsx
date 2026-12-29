@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAppStore } from "@/store/useAppStore";
 import { mobileContentApi, type ServerNotification } from "@/services/api";
 import { colors, fonts } from "@/theme/tokens";
+import { showLocalSystemNotification } from "@/services/backgroundAlerts";
 
 /**
  * Lightweight real-time notification watcher & in-app alert banner.
@@ -41,6 +42,10 @@ export default function LiveNotificationBanner({ onOpenNotifications }: { onOpen
 
         if (fresh) {
           setAlert(fresh);
+          const isSec = /أمني|soc|حظر|اختراق|🚨/i.test(`${fresh.title} ${fresh.body}`);
+          void showLocalSystemNotification(fresh.title, fresh.body, {
+            channelId: isSec ? "footballverse_security" : "footballverse_alerts",
+          });
           if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
           hideTimerRef.current = setTimeout(() => {
             if (active) setAlert(null);
