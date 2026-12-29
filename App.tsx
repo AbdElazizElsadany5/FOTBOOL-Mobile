@@ -1,6 +1,6 @@
 import "react-native-gesture-handler";
 import "./global.css";
-import React from "react";
+import React, { useEffect } from "react";
 import { Platform, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -9,6 +9,9 @@ import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import RootNavigator from "@/navigation/RootNavigator";
 import LiveNotificationBanner from "@/components/LiveNotificationBanner";
+import AppUpdatePrompt from "@/components/AppUpdatePrompt";
+import { registerForPushNotifications } from "@/services/pushNotifications";
+import { useAppStore } from "@/store/useAppStore";
 import { useAppFonts } from "@/theme/fonts";
 import { colors } from "@/theme/tokens";
 import { MAX_FRAME_WIDTH } from "@/theme/useFrame";
@@ -22,6 +25,11 @@ const navTheme = {
 
 export default function App() {
   const fontsLoaded = useAppFonts();
+  const token = useAppStore((s) => s.token);
+
+  useEffect(() => {
+    void registerForPushNotifications(token);
+  }, [token]);
 
   if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.pitch }} />;
 
@@ -33,6 +41,7 @@ export default function App() {
             <StatusBar style="light" />
             <RootNavigator />
             <LiveNotificationBanner />
+            <AppUpdatePrompt />
           </NavigationContainer>
         </QueryClientProvider>
       </SafeAreaProvider>

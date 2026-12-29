@@ -21,7 +21,11 @@
     },
     "android": {
       "package": "com.footballverse.app",
-      "permissions": [],
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.DUMP",
@@ -34,7 +38,14 @@
       }
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#39FF88"
+        }
+      ]
     ],
     "experiments": {
       "tsconfigPaths": true
