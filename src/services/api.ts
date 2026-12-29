@@ -643,6 +643,47 @@ export const mobileLeaguesApi = {
     rawFetch<LiveLeagueResponse>(`/api/league-live?id=${encodeURIComponent(id)}${refresh ? "&refresh=1" : ""}`),
 };
 
+export type UnifiedSearchType = "all" | "player" | "club" | "league" | "match" | "news";
+
+export type UnifiedSearchItem = {
+  id: string;
+  type: Exclude<UnifiedSearchType, "all">;
+  title: string;
+  englishTitle?: string | null;
+  subtitle: string;
+  meta?: string | null;
+  image?: string | null;
+  href: string;
+  external?: boolean;
+  leagueId?: string;
+  leagueName?: string;
+  clubName?: string;
+  position?: string;
+  homeName?: string;
+  awayName?: string;
+  homeScore?: number | null;
+  awayScore?: number | null;
+  matchState?: "live" | "finished" | "upcoming" | "unknown";
+  publisher?: string;
+  publishedAt?: string;
+  summary?: string;
+};
+
+export type UnifiedSearchResponse = {
+  query: string;
+  type: UnifiedSearchType;
+  counts: Record<UnifiedSearchType, number>;
+  items: UnifiedSearchItem[];
+  trending: string[];
+};
+
+export const mobileSearchApi = {
+  unified: (q: string, type: UnifiedSearchType = "all", limit = 40) =>
+    rawFetch<UnifiedSearchResponse>(
+      `/api/unified-search?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}&limit=${limit}`
+    ),
+};
+
 // ───────────── Live Sports News, Notifications & Search ─────────────
 export const mobileContentApi = {
   getLiveNews: async (limit = 20): Promise<LiveNewsItem[]> => {

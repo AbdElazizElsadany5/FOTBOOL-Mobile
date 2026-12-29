@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "ota": "eas update --branch production --message"
+    "ota": "eas update --branch production --environment production --message"
   },
   "dependencies": {
     "@expo-google-fonts/bebas-neue": "^0.4.1",
