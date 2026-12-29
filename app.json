@@ -4,9 +4,12 @@
     "slug": "footballverse",
     "version": "0.2.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#05070A",
     "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
       "backgroundColor": "#05070A"
     },
     "assetBundlePatterns": [
@@ -19,6 +22,7 @@
     "android": {
       "package": "com.footballverse.app",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#05070A"
       }
     },
@@ -31,6 +35,7 @@
     "web": {
       "bundler": "metro",
       "output": "single",
+      "favicon": "./assets/favicon.png",
       "backgroundColor": "#05070A"
     },
     "extra": {
