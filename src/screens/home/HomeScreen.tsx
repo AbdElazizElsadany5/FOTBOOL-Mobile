@@ -118,33 +118,39 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* Quick Hub Grid (Matches, Leagues, Players, Fantasy, Admin) */}
+          {/* Quick Hub Grid (Full Web Parity!) */}
           <View style={{ paddingHorizontal: PAD, marginBottom: 20, flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
             {[
+              { title: "المحلل الذكي AI", icon: "sparkles" as const, color: colors.neon, onPress: () => navigation.navigate("AiAnalyst") },
+              { title: "مركز التوقعات", icon: "locate" as const, color: colors.gold, onPress: () => navigation.navigate("Predictions") },
+              { title: "ألعاب وتحديات", icon: "game-controller" as const, color: "#38BDF8", onPress: () => navigation.navigate("Games") },
+              { title: "مجتمع الجماهير", icon: "chatbubbles" as const, color: "#A78BFA", onPress: () => navigation.navigate("Community") },
               { title: "الدوريات (30+)", icon: "trophy" as const, color: colors.gold, onPress: () => navigation.navigate("Leagues") },
+              { title: "باقات بريميوم", icon: "diamond" as const, color: "#F472B6", onPress: () => navigation.navigate("Premium") },
               { title: "نجوم العالم", icon: "people" as const, color: colors.neon, onPress: () => tabsNav.navigate("Players") },
-              { title: "فانتازي FPL", icon: "shirt" as const, color: "#38BDF8", onPress: () => tabsNav.navigate("Fantasy") },
               ...(isAdmin
-                ? [{ title: "الإدارة والـ APIs", icon: "shield-checkmark" as const, color: "#F1C766", onPress: () => navigation.navigate("Admin") }]
-                : [{ title: "المباريات اليوم", icon: "football" as const, color: colors.neon, onPress: () => tabsNav.navigate("Matches") }]),
+                ? [{ title: "الإدارة والـ SOC", icon: "shield-checkmark" as const, color: "#F1C766", onPress: () => navigation.navigate("Admin") }]
+                : [{ title: "فانتازي FPL", icon: "shirt" as const, color: "#38BDF8", onPress: () => tabsNav.navigate("Fantasy") }]),
             ].map((item) => (
               <Pressable
                 key={item.title}
                 onPress={item.onPress}
                 style={{
                   width: "48%",
-                  padding: 13,
+                  padding: 12,
                   borderRadius: 15,
                   backgroundColor: colors.card,
                   borderWidth: 1,
                   borderColor: colors.cardBorder,
                   flexDirection: "row-reverse",
                   alignItems: "center",
-                  gap: 10,
+                  gap: 9,
                 }}
               >
-                <Ionicons name={item.icon} size={20} color={item.color} />
-                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }}>{item.title}</Text>
+                <Ionicons name={item.icon} size={19} color={item.color} />
+                <Text numberOfLines={1} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, flex: 1, textAlign: "right" }}>
+                  {item.title}
+                </Text>
               </Pressable>
             ))}
           </View>

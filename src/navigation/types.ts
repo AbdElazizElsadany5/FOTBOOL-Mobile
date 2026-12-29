@@ -21,4 +21,9 @@ export type MainStackParamList = {
   MatchDetail: { id: string; homeName?: string; awayName?: string; leagueName?: string };
   PlayerDetail: { id: string; name?: string };
   TeamDetail: { id: string; name?: string };
+  AiAnalyst: undefined;
+  Predictions: undefined;
+  Games: undefined;
+  Community: undefined;
+  Premium: undefined;
 };

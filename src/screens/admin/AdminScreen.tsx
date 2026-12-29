@@ -16,8 +16,45 @@ import ScreenTopBar from "@/components/ScreenTopBar";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { useAppStore } from "@/store/useAppStore";
 import { mobileAdminApi, type ApiHealthSnapshot } from "@/services/api";
+import { showLocalSystemNotification } from "@/services/backgroundAlerts";
 
-type AdminTab = "apis" | "users" | "news" | "logs";
+type AdminTab = "soc" | "apis" | "swot" | "users" | "news" | "logs";
+
+const SWOT_BLOCKS = [
+  {
+    title: "نقاط القوة (S)",
+    color: "#39FF88",
+    items: [
+      "منصة موحّدة (ويب + موبايل + MongoDB Atlas مشترك).",
+      "دمج عدة APIs حية (GOAL / Football-Data / ESPN / BSD).",
+      "مركز أمان SOC وتحديثات OTA سريعة بدون إعادة تحميل APK.",
+    ],
+  },
+  {
+    title: "نقاط الضعف (W)",
+    color: "#F1C766",
+    items: [
+      "حدود الطلبات المجانية لبعض مصادر البيانات الخارجية.",
+      "إشعارات الخلفية بدون Firebase محدودة بفاصل أندرويد ~15 دقيقة.",
+    ],
+  },
+  {
+    title: "الفرص (O)",
+    color: "#38BDF8",
+    items: [
+      "رفع نسخة AAB خفيفة (~35 ميجا) على Google Play.",
+      "توسيع المحتوى الذكي مع Gemini AI ومجتمع الجماهير.",
+    ],
+  },
+  {
+    title: "التهديدات (T)",
+    color: "#FF7B7B",
+    items: [
+      "تغيّر سياسات الـ APIs أو ارتفاع تكلفة الباقات عند النمو.",
+      "حقوق الصور التجارية للأندية والأخبار — الاعتماد على مصادر مرخّصة.",
+    ],
+  },
+];
 
 const STATUS_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
   online: { label: "شغّال", color: "#39FF88", bg: "rgba(57,255,136,0.14)", border: "rgba(57,255,136,0.38)" },
@@ -31,7 +68,10 @@ export default function AdminScreen() {
   const token = useAppStore((s) => s.token);
   const serverOrigin = useAppStore((s) => s.serverOrigin);
 
-  const [tab, setTab] = useState<AdminTab>("apis");
+  const [tab, setTab] = useState<AdminTab>("soc");
+  const [socOverview, setSocOverview] = useState<any>(null);
+  const [socAudit, setSocAudit] = useState<any>(null);
+  const [testingNotif, setTestingNotif] = useState(false);
   const [health, setHealth] = useState<ApiHealthSnapshot | null>(null);
   const [stats, setStats] = useState<{ totalUsers: number; activeMatches: number; totalNews: number; totalRevenue: number } | null>(null);
   const [users, setUsers] = useState<any[]>([]);
@@ -60,14 +100,26 @@ export default function AdminScreen() {
       else setLoading(true);
       setError("");
       try {
-        const [h, st, us, nw, lg, siteCfg] = await Promise.all([
+        const [h, st, us, nw, lg, siteCfg, socOv, socAu] = await Promise.all([
           mobileAdminApi.getApiHealth(refreshApis).catch(() => null),
           mobileAdminApi.getStats().catch(() => null),
           mobileAdminApi.getUsers(search).catch(() => []),
           mobileAdminApi.getNews().catch(() => []),
           mobileAdminApi.getLogs().catch(() => []),
           mobileAdminApi.getSiteSettings().catch(() => null),
+          token
+            ? fetch(`${serverOrigin}/api/admin/soc/overview`, { headers: { Authorization: `Bearer ${token}` } })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            : Promise.resolve(null),
+          token
+            ? fetch(`${serverOrigin}/api/admin/soc-audit`, { headers: { Authorization: `Bearer ${token}` } })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+            : Promise.resolve(null),
         ]);
+        if (socOv) setSocOverview(socOv?.data ?? socOv);
+        if (socAu) setSocAudit(socAu);
         if (h) setHealth(h);
         if (st) setStats(st);
         if (siteCfg) setFantasyEnabled(siteCfg.fantasyEnabled);
@@ -268,7 +320,9 @@ export default function AdminScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
             {(
               [
+                ["soc", "الأمان SOC", "shield-outline"],
                 ["apis", "حالة الـ APIs", "pulse-outline"],
+                ["swot", "تحليل SWOT", "pie-chart-outline"],
                 ["users", `المستخدمون (${users.length})`, "people-outline"],
                 ["news", `الأخبار (${news.length})`, "newspaper-outline"],
                 ["logs", "سجل النشاط", "list-outline"],
@@ -573,6 +627,101 @@ export default function AdminScreen() {
                   </View>
                 );
               })}
+            </View>
+          )}
+
+          {/* ── TAB SOC: LIVE SECURITY & TEST NOTIFICATION ── */}
+          {!loading && tab === "soc" && (
+            <View style={{ gap: 12 }}>
+              <GlassCard accent="neon">
+                <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 15, textAlign: "right", marginBottom: 8 }}>
+                  مركز العمليات الأمنية (SOC)
+                </Text>
+                <View style={{ flexDirection: "row-reverse", gap: 8, marginBottom: 10 }}>
+                  <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.pitchSoft, alignItems: "center" }}>
+                    <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 20 }}>
+                      {socAudit?.score ?? "—"}
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>الجاهزية /100</Text>
+                  </View>
+                  <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.pitchSoft, alignItems: "center" }}>
+                    <Text style={{ color: "#ff7b7b", fontFamily: fonts.extra, fontSize: 20 }}>
+                      {socOverview?.summary?.threatCount ?? 0}
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>تهديدات 24س</Text>
+                  </View>
+                  <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.pitchSoft, alignItems: "center" }}>
+                    <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 20 }}>
+                      {socOverview?.summary?.blockedCount ?? 0}
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>IP محظور</Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  disabled={testingNotif}
+                  onPress={async () => {
+                    setTestingNotif(true);
+                    try {
+                      await showLocalSystemNotification(
+                        "اختبار إشعارات FootballVerse",
+                        "إشعار أندرويد خارجي شغّال بصوت واهتزاز بنجاح!"
+                      );
+                      await fetch(`${serverOrigin}/api/admin/notifications/test`, {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${token}` },
+                      }).catch(() => {});
+                      setNotice("تم إرسال الإشعار التجريبي بنجاح ✓");
+                    } finally {
+                      setTestingNotif(false);
+                    }
+                  }}
+                  style={{ height: 42, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 13 }}>
+                    {testingNotif ? "جاري الاختبار..." : "اختبار الإشعارات الآن"}
+                  </Text>
+                </Pressable>
+              </GlassCard>
+
+              <GlassCard>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "right", marginBottom: 8 }}>
+                  آخر الحركات والتهديدات ({(socOverview?.recentEvents || []).length})
+                </Text>
+                {(socOverview?.recentEvents || []).slice(0, 15).map((ev: any) => (
+                  <View key={ev._id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.06)" }}>
+                    <Text style={{ color: ev.severity === "info" ? colors.ink : "#ff8585", fontFamily: fonts.bold, fontSize: 12.5, textAlign: "right" }}>
+                      {ev.summary}
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10.5, textAlign: "right" }}>
+                      {ev.ip} · {ev.method} {ev.path} → {ev.statusCode}
+                    </Text>
+                  </View>
+                ))}
+                {!(socOverview?.recentEvents || []).length && (
+                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "center" }}>
+                    لا توجد تهديدات أو أحداث مسجلة بعد.
+                  </Text>
+                )}
+              </GlassCard>
+            </View>
+          )}
+
+          {/* ── TAB SWOT: STRATEGIC ANALYSIS (ADMIN ONLY) ── */}
+          {!loading && tab === "swot" && (
+            <View style={{ gap: 10 }}>
+              {SWOT_BLOCKS.map((b) => (
+                <GlassCard key={b.title}>
+                  <Text style={{ color: b.color, fontFamily: fonts.extra, fontSize: 14.5, textAlign: "right", marginBottom: 6 }}>
+                    {b.title}
+                  </Text>
+                  {b.items.map((it) => (
+                    <Text key={it} style={{ color: colors.ink, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 21, textAlign: "right" }}>
+                      • {it}
+                    </Text>
+                  ))}
+                </GlassCard>
+              ))}
             </View>
           )}
 

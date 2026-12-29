@@ -10,6 +10,11 @@ import NewsDetailScreen from "@/screens/news/NewsDetailScreen";
 import MatchDetailScreen from "@/screens/match/MatchDetailScreen";
 import PlayerDetailScreen from "@/screens/player/PlayerDetailScreen";
 import TeamDetailScreen from "@/screens/team/TeamDetailScreen";
+import AiAnalystScreen from "@/screens/ai/AiAnalystScreen";
+import PredictionsScreen from "@/screens/predictions/PredictionsScreen";
+import GamesScreen from "@/screens/games/GamesScreen";
+import CommunityScreen from "@/screens/community/CommunityScreen";
+import PremiumScreen from "@/screens/premium/PremiumScreen";
 import type { MainStackParamList } from "@/navigation/types";
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -27,6 +32,11 @@ export default function MainNavigator() {
       <Stack.Screen name="MatchDetail" component={MatchDetailScreen} options={{ animation: "fade_from_bottom" }} />
       <Stack.Screen name="PlayerDetail" component={PlayerDetailScreen} />
       <Stack.Screen name="TeamDetail" component={TeamDetailScreen} />
+      <Stack.Screen name="AiAnalyst" component={AiAnalystScreen} />
+      <Stack.Screen name="Predictions" component={PredictionsScreen} />
+      <Stack.Screen name="Games" component={GamesScreen} />
+      <Stack.Screen name="Community" component={CommunityScreen} />
+      <Stack.Screen name="Premium" component={PremiumScreen} />
     </Stack.Navigator>
   );
 }
