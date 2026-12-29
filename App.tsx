@@ -26,12 +26,20 @@ const navTheme = {
 export default function App() {
   const fontsLoaded = useAppFonts();
   const token = useAppStore((s) => s.token);
+  const hydrated = useAppStore((s) => s.hydrated);
+  const hydrateSession = useAppStore((s) => s.hydrateSession);
 
   useEffect(() => {
-    void registerForPushNotifications(token);
-  }, [token]);
+    void hydrateSession();
+  }, [hydrateSession]);
 
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.pitch }} />;
+  useEffect(() => {
+    if (hydrated) {
+      void registerForPushNotifications(token);
+    }
+  }, [token, hydrated]);
+
+  if (!fontsLoaded || !hydrated) return <View style={{ flex: 1, backgroundColor: colors.pitch }} />;
 
   const app = (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.pitch }}>
