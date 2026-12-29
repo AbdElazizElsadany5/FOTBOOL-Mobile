@@ -1,7 +1,7 @@
 import "react-native-gesture-handler";
 import "./global.css";
 import React, { useEffect } from "react";
-import { Platform, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import AppUpdatePrompt from "@/components/AppUpdatePrompt";
 import { registerForPushNotifications } from "@/services/pushNotifications";
 import { registerBackgroundAlertsTask, runAlertsCheck } from "@/services/backgroundAlerts";
+import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
 import { useAppStore } from "@/store/useAppStore";
 import { useAppFonts } from "@/theme/fonts";
 import { colors } from "@/theme/tokens";
@@ -39,8 +40,18 @@ export default function App() {
       void registerForPushNotifications(token);
       void registerBackgroundAlertsTask();
       void runAlertsCheck();
+      void checkAndApplyOtaUpdate(false);
     }
   }, [token, hydrated]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void checkAndApplyOtaUpdate(false);
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   if (!fontsLoaded || !hydrated) return <View style={{ flex: 1, backgroundColor: colors.pitch }} />;
 

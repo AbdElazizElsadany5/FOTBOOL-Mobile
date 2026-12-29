@@ -2,7 +2,15 @@
   "expo": {
     "name": "FootballVerse",
     "slug": "footballverse",
-    "version": "0.3.1",
+    "version": "0.3.2",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6f56bbd2-2fd3-47df-b90c-676655ae5beb",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",

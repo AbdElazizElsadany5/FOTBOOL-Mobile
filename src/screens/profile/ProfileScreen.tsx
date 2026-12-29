@@ -9,6 +9,7 @@ import GlassCard from "@/components/GlassCard";
 import SecondaryButton from "@/components/SecondaryButton";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
+import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
 import { colors, fonts, radius } from "@/theme/tokens";
 
 export default function ProfileScreen() {
@@ -29,6 +30,11 @@ export default function ProfileScreen() {
   const handleManualUpdateCheck = async () => {
     setCheckingUpdate(true);
     try {
+      // 1. Check fast ~1-2 MB OTA update first
+      const otaApplied = await checkAndApplyOtaUpdate(false);
+      if (otaApplied) return;
+
+      // 2. Otherwise check full APK version on /api/site-settings
       const res = await fetch(`${serverOrigin}/api/site-settings`, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error();
       const json = await res.json();

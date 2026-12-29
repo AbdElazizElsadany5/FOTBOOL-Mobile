@@ -1,6 +1,6 @@
 {
   "name": "footballverse-mobile",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ota": "eas update --branch production --message"
   },
   "dependencies": {
     "@expo-google-fonts/bebas-neue": "^0.4.1",
@@ -30,6 +31,7 @@
     "expo-notifications": "~57.0.26",
     "expo-status-bar": "~57.0.1",
     "expo-task-manager": "~57.0.24",
+    "expo-updates": "~57.0.29",
     "lottie-react-native": "~7.3.8",
     "nativewind": "^4.2.6",
     "react": "19.2.3",
