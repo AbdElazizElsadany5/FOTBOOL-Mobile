@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { View, Text, ScrollView, Pressable, TextInput } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert } from "react-native";
+import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -22,6 +23,45 @@ export default function ProfileScreen() {
   const isDev = typeof __DEV__ !== "undefined" && __DEV__;
   const [editingServer, setEditingServer] = useState(false);
   const [serverDraft, setServerDraft] = useState(serverOrigin);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const appVersion = Constants.expoConfig?.version || "0.3.0";
+
+  const handleManualUpdateCheck = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await fetch(`${serverOrigin}/api/site-settings`, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error();
+      const json = await res.json();
+      const latest = String(json?.data?.apkVersion || "").trim();
+      const url = String(json?.data?.apkDownloadUrl || "").trim();
+      const notes = String(json?.data?.apkReleaseNotes || "").trim();
+      const isNewer = (a: string, b: string) => {
+        const pa = a.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+        const pb = b.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+          if ((pa[i] || 0) > (pb[i] || 0)) return true;
+          if ((pa[i] || 0) < (pb[i] || 0)) return false;
+        }
+        return false;
+      };
+      if (latest && isNewer(latest, appVersion) && /^https?:\/\//i.test(url)) {
+        Alert.alert(
+          `تحديث جديد متاح (v${latest})`,
+          notes || "يوجد إصدار أحدث جاهز للتحميل الآن.",
+          [
+            { text: "لاحقاً", style: "cancel" },
+            { text: "تحديث الآن", onPress: () => void Linking.openURL(url) },
+          ]
+        );
+      } else {
+        Alert.alert("التطبيق محدّث ✓", `أنت تستخدم أحدث إصدار حالياً (v${appVersion}).`);
+      }
+    } catch {
+      Alert.alert("تعذر التحقق", "تأكد من الاتصال بالإنترنت وحاول مرة أخرى.");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const name = user?.name || "زائر";
   const handle = user?.handle || (token ? user?.email || "@member" : "وضع التصفح بدون حساب");
@@ -188,6 +228,27 @@ export default function ProfileScreen() {
           </GlassCard>
 
           <SecondaryButton label={token ? "تسجيل الخروج" : "تسجيل الدخول بحسابك"} onPress={signOut} />
+
+          {/* App Version & Manual Update Check */}
+          <Pressable
+            onPress={() => void handleManualUpdateCheck()}
+            disabled={checkingUpdate}
+            style={{
+              padding: 13,
+              borderRadius: 14,
+              backgroundColor: "rgba(57,255,136,0.06)",
+              borderWidth: 1,
+              borderColor: "rgba(57,255,136,0.22)",
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12.5 }}>
+              {checkingUpdate ? "جاري التحقق من التحديثات..." : "التحقق من وجود تحديث الآن"}
+            </Text>
+            <Text style={{ color: colors.muted, fontFamily: fonts.semi, fontSize: 12 }}>v{appVersion}</Text>
+          </Pressable>
         </ScrollView>
       </SafeAreaView>
     </View>
