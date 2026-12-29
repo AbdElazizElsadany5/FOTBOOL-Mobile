@@ -322,6 +322,11 @@ export function getServerOrigin(): string {
     }
   } catch {}
 
+  // In production APK/IPA builds without an explicit override, always target the live Vercel backend
+  if (typeof __DEV__ !== "undefined" && !__DEV__) {
+    return "https://fotbool.vercel.app";
+  }
+
   if (Platform.OS === "android") return "http://10.0.2.2:3000";
   return "http://localhost:3000";
 }

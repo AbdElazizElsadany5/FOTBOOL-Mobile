@@ -32,6 +32,12 @@
       "bundler": "metro",
       "output": "single",
       "backgroundColor": "#05070A"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6f56bbd2-2fd3-47df-b90c-676655ae5beb"
+      }
+    },
+    "owner": "abdelaziz_elsadany"
   }
 }
