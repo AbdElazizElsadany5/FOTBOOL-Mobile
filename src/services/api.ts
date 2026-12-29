@@ -285,21 +285,35 @@ export function setApiAuthToken(token: string | null) {
   activeToken = token;
 }
 
+const PRODUCTION_API_ORIGIN = "https://fotbool.vercel.app";
+
 export function setCustomServerOrigin(origin: string | null) {
+  const isDev = typeof __DEV__ !== "undefined" && __DEV__;
+  if (!isDev) {
+    customServerOrigin = null;
+    return;
+  }
   customServerOrigin = origin ? origin.replace(/\/+$/, "") : null;
 }
 
 /**
- * Resolves the unified FootballVerse Web/API server origin (port 3000, which serves
- * Next.js live football routes AND proxies Express/MongoDB /api/* routes on port 5000):
- * 1. Explicit runtime override or EXPO_PUBLIC_API_URL
- * 2. Auto-detected LAN host IP from Expo Metro scriptURL (works on physical phones!)
- * 3. Android Emulator -> http://10.0.2.2:3000
- * 4. iOS Simulator / Web -> http://localhost:3000
+ * Resolves the unified FootballVerse server origin:
+ * - Production builds (!__DEV__): ALWAYS target EXPO_PUBLIC_API_URL or https://fotbool.vercel.app.
+ *   Never falls back to LAN IPs, localhost, or emulator addresses.
+ * - Development builds (__DEV__): supports explicit override, Metro LAN IP, emulator, or localhost.
  */
 export function getServerOrigin(): string {
-  if (customServerOrigin) return customServerOrigin;
+  const isDev = typeof __DEV__ !== "undefined" && __DEV__;
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  if (!isDev) {
+    if (envUrl && /^https:\/\//i.test(envUrl)) {
+      return envUrl.replace(/\/+$/, "");
+    }
+    return PRODUCTION_API_ORIGIN;
+  }
+
+  if (customServerOrigin) return customServerOrigin;
   if (envUrl) return envUrl.replace(/\/+$/, "");
 
   if (Platform.OS === "web") {
@@ -321,11 +335,6 @@ export function getServerOrigin(): string {
       }
     }
   } catch {}
-
-  // In production APK/IPA builds without an explicit override, always target the live Vercel backend
-  if (typeof __DEV__ !== "undefined" && !__DEV__) {
-    return "https://fotbool.vercel.app";
-  }
 
   if (Platform.OS === "android") return "http://10.0.2.2:3000";
   return "http://localhost:3000";

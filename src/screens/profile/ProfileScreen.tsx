@@ -19,6 +19,7 @@ export default function ProfileScreen() {
   const signOut = useAppStore((s) => s.signOut);
   const updateServerOrigin = useAppStore((s) => s.updateServerOrigin);
 
+  const isDev = typeof __DEV__ !== "undefined" && __DEV__;
   const [editingServer, setEditingServer] = useState(false);
   const [serverDraft, setServerDraft] = useState(serverOrigin);
 
@@ -143,20 +144,24 @@ export default function ProfileScreen() {
           <GlassCard>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
               <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13 }}>السيرفر الموحّد (ويب + موبايل)</Text>
-              <Pressable onPress={() => setEditingServer((v) => !v)}>
-                <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>
-                  {editingServer ? "إلغاء" : "تعديل الرابط"}
-                </Text>
-              </Pressable>
+              {isDev && (
+                <Pressable onPress={() => setEditingServer((v) => !v)}>
+                  <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>
+                    {editingServer ? "إلغاء" : "تعديل الرابط"}
+                  </Text>
+                </Pressable>
+              )}
             </View>
-            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>{serverOrigin}</Text>
+            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>
+              {serverOrigin}
+            </Text>
 
-            {editingServer && (
+            {isDev && editingServer && (
               <View style={{ marginTop: 10, gap: 8 }}>
                 <TextInput
                   value={serverDraft}
                   onChangeText={setServerDraft}
-                  placeholder="http://192.168.1.5:3000"
+                  placeholder="https://fotbool.vercel.app"
                   placeholderTextColor={colors.muted}
                   autoCapitalize="none"
                   style={{
