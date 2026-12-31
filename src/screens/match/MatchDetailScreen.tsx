@@ -386,43 +386,205 @@ export default function MatchDetailScreen({ route }: Props) {
             </GlassCard>
           )}
 
-          {/* Tab 2: Lineups */}
+          {/* Tab 2: Tactical Formation Pitch + Bench Below */}
           {tab === "lineups" && (
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: 16 }}>
               {lineups.length > 0 ? (
-                lineups.map((lu, i) => (
-                  <GlassCard key={i}>
-                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                      <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14 }}>{lu.team || `الفريق ${i + 1}`}</Text>
-                      {lu.formation ? (
-                        <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>{lu.formation}</Text>
-                      ) : null}
-                    </View>
-                    {(lu.players || []).slice(0, 22).map((p: any, j: number) => {
-                      const pName = p.name || p.player?.name || p.label || "";
-                      if (!pName) return null;
-                      return (
-                        <Pressable
-                          key={j}
-                          onPress={() => navigation.navigate("PlayerDetail", { id: `p-${pName}`, name: pName, club: lu.team })}
+                lineups.map((lu, i) => {
+                  const starters = (lu.players || []).filter((p) => p.starter !== false).slice(0, 11);
+                  const subs = (lu.players || []).filter((p) => p.starter === false);
+                  const accentColor = i === 0 ? colors.neon : colors.gold;
+
+                  // Parse formation string (e.g. "4-2-3-1" -> [1, 4, 2, 3, 1]) or default 4-3-3
+                  const parsedLines = (() => {
+                    const f = String(lu.formation || "").trim();
+                    if (/^\d(?:-\d){1,4}$/.test(f)) {
+                      const nums = f.split("-").map(Number);
+                      if (nums.reduce((a, b) => a + b, 0) === 10) return [1, ...nums];
+                    }
+                    return [1, 4, 3, 3];
+                  })();
+
+                  const rows: Array<typeof starters> = [];
+                  let cursor = 0;
+                  for (const count of parsedLines) {
+                    const slice = starters.slice(cursor, cursor + count);
+                    if (slice.length > 0) rows.push(slice);
+                    cursor += count;
+                  }
+                  if (cursor < starters.length) {
+                    rows.push(starters.slice(cursor));
+                  }
+
+                  return (
+                    <View key={i} style={{ gap: 12 }}>
+                      {/* Team Header */}
+                      <View
+                        style={{
+                          flexDirection: "row-reverse",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          borderRadius: 14,
+                          backgroundColor: colors.card,
+                          borderWidth: 1,
+                          borderColor: colors.cardBorder,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: accentColor }} />
+                          <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15 }}>{lu.team}</Text>
+                        </View>
+                        <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: "rgba(57,255,136,0.14)" }}>
+                          <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12 }}>
+                            {lu.formation || "4-3-3"}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Tactical Pitch */}
+                      {rows.length > 0 && (
+                        <LinearGradient
+                          colors={["#0e3b1f", "#14532d", "#0f3f21", "#14532d", "#0c331b"]}
                           style={{
-                            flexDirection: "row-reverse",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            paddingVertical: 8,
-                            borderBottomWidth: 1,
-                            borderBottomColor: "rgba(255,255,255,0.05)",
+                            borderRadius: 20,
+                            paddingVertical: 18,
+                            paddingHorizontal: 8,
+                            borderWidth: 1.5,
+                            borderColor: "rgba(57,255,136,0.38)",
+                            gap: 18,
+                            overflow: "hidden",
+                            position: "relative",
                           }}
                         >
-                          <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13 }}>{pName}</Text>
-                          <Text style={{ color: colors.muted, fontFamily: fonts.semi, fontSize: 11.5 }}>
-                            {p.number ? `#${p.number}` : ""} {p.starter === false ? "· بديل" : ""}
+                          {/* Subtle Pitch Markings */}
+                          <View
+                            pointerEvents="none"
+                            style={{
+                              position: "absolute",
+                              top: "50%",
+                              left: 12,
+                              right: 12,
+                              height: 1,
+                              backgroundColor: "rgba(255,255,255,0.16)",
+                            }}
+                          />
+                          <View
+                            pointerEvents="none"
+                            style={{
+                              position: "absolute",
+                              top: "50%",
+                              left: "50%",
+                              width: 72,
+                              height: 72,
+                              marginLeft: -36,
+                              marginTop: -36,
+                              borderRadius: 36,
+                              borderWidth: 1,
+                              borderColor: "rgba(255,255,255,0.16)",
+                            }}
+                          />
+
+                          {rows.map((rowPlayers, rIdx) => (
+                            <View
+                              key={rIdx}
+                              style={{
+                                flexDirection: "row",
+                                justifyContent: "space-around",
+                                alignItems: "flex-start",
+                                gap: 4,
+                              }}
+                            >
+                              {rowPlayers.map((p, pIdx) => {
+                                const shortName = (() => {
+                                  const parts = p.name.trim().split(/\s+/);
+                                  if (parts.length >= 2 && p.name.length > 11) {
+                                    return `${parts[0][0]}. ${parts[parts.length - 1]}`;
+                                  }
+                                  return p.name;
+                                })();
+                                return (
+                                  <Pressable
+                                    key={`${rIdx}-${pIdx}`}
+                                    onPress={() => navigation.navigate("PlayerDetail", { id: `p-${p.name}`, name: p.name, club: lu.team })}
+                                    style={{ alignItems: "center", flex: 1, maxWidth: 88, gap: 4 }}
+                                  >
+                                    <View
+                                      style={{
+                                        width: 44,
+                                        height: 44,
+                                        borderRadius: 22,
+                                        backgroundColor: "#0a1610",
+                                        borderWidth: 2,
+                                        borderColor: accentColor,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                      }}
+                                    >
+                                      <Text style={{ color: "#ffffff", fontFamily: fonts.extra, fontSize: 15 }}>
+                                        {p.number || p.name.charAt(0)}
+                                      </Text>
+                                    </View>
+                                    <View
+                                      style={{
+                                        paddingHorizontal: 6,
+                                        paddingVertical: 2,
+                                        borderRadius: 6,
+                                        backgroundColor: "rgba(5, 10, 7, 0.82)",
+                                        borderWidth: 1,
+                                        borderColor: "rgba(255,255,255,0.12)",
+                                      }}
+                                    >
+                                      <Text numberOfLines={1} style={{ color: "#f3f6f3", fontFamily: fonts.bold, fontSize: 10.5, textAlign: "center" }}>
+                                        {shortName}
+                                      </Text>
+                                    </View>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          ))}
+                        </LinearGradient>
+                      )}
+
+                      {/* Substitutes Bench Below Pitch */}
+                      {subs.length > 0 && (
+                        <GlassCard>
+                          <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 13, textAlign: "right", marginBottom: 8 }}>
+                            دكة البدلاء — {lu.team} ({subs.length})
                           </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </GlassCard>
-                ))
+                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 }}>
+                            {subs.map((p, sIdx) => (
+                              <Pressable
+                                key={sIdx}
+                                onPress={() => navigation.navigate("PlayerDetail", { id: `p-${p.name}`, name: p.name, club: lu.team })}
+                                style={{
+                                  flexDirection: "row-reverse",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 7,
+                                  borderRadius: 10,
+                                  backgroundColor: "rgba(255,255,255,0.05)",
+                                  borderWidth: 1,
+                                  borderColor: colors.cardBorder,
+                                }}
+                              >
+                                {p.number ? (
+                                  <View style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, backgroundColor: accentColor }}>
+                                    <Text style={{ color: colors.pitch, fontFamily: fonts.extra, fontSize: 10.5 }}>{p.number}</Text>
+                                  </View>
+                                ) : null}
+                                <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>{p.name}</Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        </GlassCard>
+                      )}
+                    </View>
+                  );
+                })
               ) : (
                 <GlassCard>
                   <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12.5, textAlign: "right" }}>
