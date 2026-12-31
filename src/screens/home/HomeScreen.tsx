@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,15 +8,17 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import StadiumGlow from "@/components/StadiumGlow";
 import GlassCard from "@/components/GlassCard";
 import SectionHeader from "@/components/SectionHeader";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
+import { loadLocalFavoriteTeams } from "@/services/backgroundAlerts";
 import { useFrame } from "@/theme/useFrame";
 import { colors, fonts, radius } from "@/theme/tokens";
 import {
@@ -30,20 +32,75 @@ import {
 
 const PAD = 18;
 
+const FAV_SYNONYMS: Record<string, string[]> = {
+  "الأهلي": ["al ahly", "الأهلي", "ahly"],
+  "الزمالك": ["zamalek", "الزمالك"],
+  "بيراميدز": ["pyramids", "بيراميدز"],
+  "الهلال": ["al hilal", "الهلال"],
+  "النصر": ["al nassr", "النصر"],
+  "الاتحاد": ["al ittihad", "الاتحاد"],
+  "ريال مدريد": ["real madrid", "ريال مدريد"],
+  "برشلونة": ["barcelona", "برشلونة"],
+  "ليفربول": ["liverpool", "ليفربول"],
+  "مانشستر سيتي": ["manchester city", "man city", "مانشستر سيتي"],
+  "أرسنال": ["arsenal", "أرسنال"],
+};
+
+function textMatchesFav(text: string, favs: string[]): boolean {
+  const t = String(text || "").toLowerCase();
+  if (!t || !favs.length) return false;
+  return favs.some((f) => {
+    const fl = f.toLowerCase().trim();
+    if (!fl) return false;
+    if (t.includes(fl)) return true;
+    for (const syns of Object.values(FAV_SYNONYMS)) {
+      if (syns.some((s) => fl.includes(s) || s.includes(fl))) {
+        if (syns.some((s) => t.includes(s))) return true;
+      }
+    }
+    return false;
+  });
+}
+
 export default function HomeScreen() {
   const navigation = useMainNav();
   const tabsNav = useNavigation<any>();
   const user = useAppStore((s) => s.user);
+  const token = useAppStore((s) => s.token);
   const { width } = useFrame();
   const cardWidth = Math.min(Math.max(width - 68, 210), 255);
 
+  const [allTodayMatches, setAllTodayMatches] = useState<UnifiedMatch[]>([]);
   const [liveMatches, setLiveMatches] = useState<UnifiedMatch[]>([]);
   const [news, setNews] = useState<LiveNewsItem[]>([]);
+  const [favClubs, setFavClubs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const displayName = user?.name || "زائر FootballVerse";
+  const displayName = user?.name || "زائر FOTBOOL";
   const isAdmin = user?.role === "admin";
+  const userKey = token ? user?.email || user?.name || "member" : "guest";
+
+  const loadFavorites = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(`@fotbool_profile_prefs_v2:${userKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.favoriteClubs) && parsed.favoriteClubs.length > 0) {
+          setFavClubs(parsed.favoriteClubs.map((c: any) => String(c?.name || "")).filter(Boolean));
+          return;
+        }
+      }
+      const local = await loadLocalFavoriteTeams();
+      setFavClubs(local);
+    } catch {}
+  }, [userKey]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadFavorites();
+    }, [loadFavorites])
+  );
 
   const loadHome = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -51,9 +108,10 @@ export default function HomeScreen() {
     try {
       const [mRes, nRes] = await Promise.all([
         mobileMatchesApi.getUnified({ date: cairoDateOffset(0), league: "all", status: "all" }).catch(() => null),
-        mobileContentApi.getLiveNews(10).catch(() => []),
+        mobileContentApi.getLiveNews(24).catch(() => []),
       ]);
       const allM = Array.isArray(mRes?.matches) ? mRes.matches : [];
+      setAllTodayMatches(allM);
       const liveFirst = [
         ...allM.filter((m) => m.state === "live"),
         ...allM.filter((m) => m.state !== "live"),
@@ -68,7 +126,22 @@ export default function HomeScreen() {
 
   useEffect(() => {
     void loadHome(false);
-  }, [loadHome]);
+    void loadFavorites();
+  }, [loadHome, loadFavorites]);
+
+  const favMatches = useMemo(() => {
+    if (!favClubs.length) return [];
+    return allTodayMatches
+      .filter((m) => textMatchesFav(m.home.name, favClubs) || textMatchesFav(m.away.name, favClubs))
+      .slice(0, 5);
+  }, [allTodayMatches, favClubs]);
+
+  const favNews = useMemo(() => {
+    if (!favClubs.length) return [];
+    return news
+      .filter((n) => textMatchesFav(`${n.title} ${n.summary || ""}`, favClubs))
+      .slice(0, 4);
+  }, [news, favClubs]);
 
   const breaking = news[0];
   const latest = news.slice(1, 6);
@@ -116,6 +189,166 @@ export default function HomeScreen() {
                 <Ionicons name="search" size={19} color={colors.ink} />
               </Pressable>
             </View>
+          </View>
+
+          {/* FIRST SECTION: User's Favorite Clubs, Their Matches & Their News */}
+          <View style={{ paddingHorizontal: PAD, marginBottom: 18 }}>
+            <GlassCard accent="neon">
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 7 }}>
+                  <Ionicons name="star" size={16} color={colors.neon} />
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14.5 }}>
+                    أنديتي المفضلة · مبارياتها وأخبارها
+                  </Text>
+                </View>
+                <Pressable onPress={() => tabsNav.navigate("Profile")}>
+                  <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>
+                    {favClubs.length ? "تعديل ←" : "+ اختر الآن"}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {favClubs.length === 0 ? (
+                <Pressable
+                  onPress={() => tabsNav.navigate("Profile")}
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: "rgba(57,255,136,0.08)",
+                    borderWidth: 1,
+                    borderColor: "rgba(57,255,136,0.25)",
+                  }}
+                >
+                  <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 12.5, textAlign: "right", lineHeight: 20 }}>
+                    اختر أنديتك المفضلة من البروفايل لتظهر مبارياتها المباشرة وأخبارها هنا أولاً وتصلك إشعارات فورية بها.
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {/* Chosen Favorite Club Pills */}
+                  <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
+                    {favClubs.slice(0, 8).map((c) => (
+                      <View
+                        key={c}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                          borderRadius: radius.pill,
+                          backgroundColor: "rgba(57,255,136,0.12)",
+                          borderWidth: 1,
+                          borderColor: "rgba(57,255,136,0.3)",
+                        }}
+                      >
+                        <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11.5 }}>{c}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  {/* Favorite Clubs Today's Matches */}
+                  {favMatches.length > 0 ? (
+                    <View style={{ gap: 7 }}>
+                      <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11.5, textAlign: "right" }}>
+                        مباريات أنديتك اليوم ({favMatches.length})
+                      </Text>
+                      {favMatches.map((m) => (
+                        <Pressable
+                          key={`fav-${m.id}`}
+                          onPress={() =>
+                            navigation.navigate("MatchDetail", {
+                              id: m.id,
+                              homeName: m.home.name,
+                              awayName: m.away.name,
+                              leagueName: m.league.name,
+                              homeLogo: m.home.photo,
+                              awayLogo: m.away.photo,
+                              homeGoals: m.goals.home,
+                              awayGoals: m.goals.away,
+                              state: m.state,
+                              clockLabel: m.clockLabel,
+                              kickoff: m.kickoff,
+                              venue: m.venue,
+                            })
+                          }
+                          style={{
+                            padding: 10,
+                            borderRadius: 12,
+                            backgroundColor: "rgba(255,255,255,0.035)",
+                            borderWidth: 1,
+                            borderColor: m.state === "live" ? "rgba(239,68,68,0.5)" : "rgba(255,255,255,0.08)",
+                            flexDirection: "row-reverse",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                          }}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }} numberOfLines={1}>
+                              {m.home.name} × {m.away.name}
+                            </Text>
+                            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10.5, textAlign: "right" }}>
+                              {m.league.name}
+                            </Text>
+                          </View>
+                          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: "rgba(57,255,136,0.14)" }}>
+                            <Text style={{ color: m.state === "live" ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 12.5 }}>
+                              {m.state === "live" || m.state === "finished"
+                                ? `${m.goals.home ?? 0} - ${m.goals.away ?? 0}`
+                                : m.kickoff
+                                  ? new Date(m.kickoff).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit", hour12: true })
+                                  : "اليوم"}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>
+                      لا توجد مباريات اليوم لأنديتك المفضلة حالياً.
+                    </Text>
+                  )}
+
+                  {/* Favorite Clubs Latest News */}
+                  {favNews.length > 0 && (
+                    <View style={{ gap: 6, marginTop: 2 }}>
+                      <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11.5, textAlign: "right" }}>
+                        أخبار أنديتك ({favNews.length})
+                      </Text>
+                      {favNews.map((n) => (
+                        <Pressable
+                          key={`fnews-${n.id}`}
+                          onPress={() =>
+                            navigation.navigate("NewsDetail", {
+                              id: n.id,
+                              title: n.title,
+                              summary: n.summary,
+                              source: n.source,
+                              time: n.time,
+                              category: n.category,
+                              url: n.url,
+                            })
+                          }
+                          style={{
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 10,
+                            backgroundColor: "rgba(255,255,255,0.03)",
+                            borderWidth: 1,
+                            borderColor: "rgba(255,255,255,0.06)",
+                          }}
+                        >
+                          <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right", lineHeight: 19 }} numberOfLines={2}>
+                            {n.title}
+                          </Text>
+                          <Text style={{ color: colors.goldSoft, fontFamily: fonts.regular, fontSize: 10, textAlign: "right", marginTop: 2 }}>
+                            {n.source} · {n.time}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+            </GlassCard>
           </View>
 
           {/* Quick Hub Grid (Full Web Parity!) */}

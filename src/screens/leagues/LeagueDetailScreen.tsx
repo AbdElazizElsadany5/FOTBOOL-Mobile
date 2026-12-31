@@ -42,6 +42,11 @@ export default function LeagueDetailScreen({ route }: Props) {
   );
 
   useEffect(() => {
+    setRoundFilter("today_live");
+    setStageKey("");
+  }, [id]);
+
+  useEffect(() => {
     void load(false);
     const timer = setInterval(() => {
       void load(false);
@@ -53,20 +58,38 @@ export default function LeagueDetailScreen({ route }: Props) {
   const tableRows =
     (stageKey && data?.stages?.find((s) => s.key === stageKey)?.rows) || data?.table || [];
 
-  const availableRounds: number[] = Array.isArray((data as any)?.availableRounds) ? (data as any).availableRounds : [];
-  const currentRound: number | null = (data as any)?.currentRound ?? null;
+  const getMatchRoundNum = (m: any): number | null => {
+    if (typeof m?.roundNumber === "number" && m.roundNumber > 0) return m.roundNumber;
+    if (m?.round) {
+      const n = parseInt(String(m.round).replace(/\D+/g, ""), 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return null;
+  };
+
+  const availableRounds: number[] = useMemo(() => {
+    const set = new Set<number>();
+    const fromApi: number[] = Array.isArray((data as any)?.availableRounds) ? (data as any).availableRounds : [];
+    fromApi.forEach((r) => { if (typeof r === "number" && r > 0) set.add(r); });
+    if (data?.matches) {
+      [...(data.matches.live || []), ...(data.matches.upcoming || []), ...(data.matches.finished || [])].forEach((m) => {
+        const rn = getMatchRoundNum(m);
+        if (rn) set.add(rn);
+      });
+    }
+    return [...set].sort((a, b) => a - b);
+  }, [data]);
+
+  const currentRound: number | null = useMemo(() => {
+    if (typeof (data as any)?.currentRound === "number" && (data as any).currentRound > 0) {
+      return (data as any).currentRound;
+    }
+    return availableRounds.length ? availableRounds[availableRounds.length - 1] : null;
+  }, [data, availableRounds]);
 
   const matchesList = useMemo(() => {
     if (!data) return [];
-    const combined = [...data.matches.live, ...data.matches.upcoming, ...data.matches.finished];
-    const getRoundNum = (m: any): number | null => {
-      if (typeof m.roundNumber === "number" && m.roundNumber > 0) return m.roundNumber;
-      if (m.round) {
-        const n = parseInt(String(m.round).replace(/\D+/g, ""), 10);
-        if (Number.isFinite(n) && n > 0) return n;
-      }
-      return null;
-    };
+    const combined = [...(data.matches?.live || []), ...(data.matches?.upcoming || []), ...(data.matches?.finished || [])];
 
     let base = combined;
     if (roundFilter === "today_live") {
@@ -77,13 +100,13 @@ export default function LeagueDetailScreen({ route }: Props) {
       if (todayOrLive.length > 0) {
         base = todayOrLive;
       } else if (currentRound) {
-        base = combined.filter((m) => getRoundNum(m) === currentRound);
+        base = combined.filter((m) => getMatchRoundNum(m) === currentRound);
       } else {
-        base = [...data.matches.live, ...data.matches.upcoming.slice(0, 12), ...data.matches.finished.slice(0, 12)];
+        base = [...(data.matches?.live || []), ...(data.matches?.upcoming || []).slice(0, 12), ...(data.matches?.finished || []).slice(0, 12)];
       }
     } else if (roundFilter !== "all") {
       const target = Number(roundFilter);
-      base = combined.filter((m) => getRoundNum(m) === target);
+      base = combined.filter((m) => getMatchRoundNum(m) === target);
     }
 
     return base.sort((a, b) => {
@@ -376,15 +399,17 @@ export default function LeagueDetailScreen({ route }: Props) {
                 )}
 
                 <Modal visible={roundPickerOpen} transparent animationType="slide" onRequestClose={() => setRoundPickerOpen(false)}>
-                  <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
-                    <View style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "65%", gap: 10 }}>
+                  <Pressable onPress={() => setRoundPickerOpen(false)} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
+                    <Pressable onPress={(e) => e.stopPropagation()} style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "70%", gap: 10 }}>
                       <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>اختر الجولة</Text>
+                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>
+                          اختر الجولة ({availableRounds.length} جولة)
+                        </Text>
                         <Pressable onPress={() => setRoundPickerOpen(false)}>
                           <Ionicons name="close" size={24} color={colors.muted} />
                         </Pressable>
                       </View>
-                      <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 20 }}>
+                      <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 24 }}>
                         {[
                           { val: "today_live", label: `اليوم والمباشر${currentRound ? ` (الجولة ${currentRound})` : ""}` },
                           { val: "all", label: "كل الجولات المتاحة" },
@@ -413,8 +438,8 @@ export default function LeagueDetailScreen({ route }: Props) {
                           </Pressable>
                         ))}
                       </ScrollView>
-                    </View>
-                  </View>
+                    </Pressable>
+                  </Pressable>
                 </Modal>
               </>
             )}
