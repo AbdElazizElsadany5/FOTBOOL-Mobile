@@ -55,7 +55,7 @@ function isNewerSemver(remote: string, local: string): boolean {
 export async function showLocalSystemNotification(
   title: string,
   body: string,
-  opts?: { channelId?: string; url?: string }
+  opts?: { channelId?: string; url?: string; isApkDownload?: boolean; data?: Record<string, any> }
 ): Promise<void> {
   if (Platform.OS === "web") return;
   try {
@@ -66,7 +66,11 @@ export async function showLocalSystemNotification(
         body,
         sound: "default",
         priority: Notifications.AndroidNotificationPriority.MAX,
-        data: opts?.url ? { url: opts.url } : {},
+        data: {
+          ...(opts?.data || {}),
+          ...(opts?.url ? { url: opts.url } : {}),
+          ...(opts?.isApkDownload ? { isApkDownload: true } : {}),
+        },
       },
       trigger: null, // Immediate OS heads-up notification outside the app!
     });
@@ -165,8 +169,19 @@ export async function runAlertsCheck(): Promise<number> {
             m.state === "finished"
               ? `انتهت المباراة: ${m.home.name} ${h} - ${a} ${m.away.name}`
               : `تحديث مباشر: ${m.home.name} ${h} - ${a} ${m.away.name}`;
-          const body = `${m.league?.name || "FootballVerse"} — اضغط لعرض التفاصيل.`;
-          await showLocalSystemNotification(title, body, { url: `${origin}${m.detailHref || "/app/matches"}` });
+          const body = `${m.league?.name || "FOTBOOL"} — اضغط لعرض التفاصيل داخل التطبيق.`;
+          await showLocalSystemNotification(title, body, {
+            data: {
+              screen: "MatchDetail",
+              matchId: String(m.id),
+              homeName: m.home?.name,
+              awayName: m.away?.name,
+              leagueName: m.league?.name,
+              homeGoals: h,
+              awayGoals: a,
+              state: m.state,
+            },
+          });
           seenMatch.add(key);
           fired++;
         }
@@ -187,8 +202,8 @@ export async function runAlertsCheck(): Promise<number> {
       if (remoteVersion && isNewerSemver(remoteVersion, currentVersion) && lastNotified !== remoteVersion && /^https?:\/\//i.test(url)) {
         await showLocalSystemNotification(
           `تحديث جديد متاح v${remoteVersion}`,
-          String(json?.data?.apkReleaseNotes || "اضغط لتحميل أحدث نسخة من FootballVerse الآن."),
-          { url }
+          String(json?.data?.apkReleaseNotes || "اضغط لتحميل أحدث نسخة من FOTBOOL الآن."),
+          { url, isApkDownload: true }
         );
         await AsyncStorage.setItem(NOTIFIED_VERSION_KEY, remoteVersion);
         fired++;

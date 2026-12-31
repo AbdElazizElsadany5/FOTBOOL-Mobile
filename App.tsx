@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer, DarkTheme } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import RootNavigator from "@/navigation/RootNavigator";
+import { navigationRef, flushPendingNavigation } from "@/navigation/navigationRef";
 import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import AppUpdatePrompt from "@/components/AppUpdatePrompt";
 import { registerForPushNotifications } from "@/services/pushNotifications";
@@ -59,7 +60,7 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.pitch }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <NavigationContainer theme={navTheme}>
+          <NavigationContainer ref={navigationRef} onReady={flushPendingNavigation} theme={navTheme}>
             <StatusBar style="light" />
             <RootNavigator />
             <LiveNotificationBanner />

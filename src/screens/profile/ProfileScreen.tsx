@@ -12,6 +12,7 @@ import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
 import { saveLocalFavoriteTeams } from "@/services/backgroundAlerts";
+import { syncFavoriteTeamsToPushServer } from "@/services/pushNotifications";
 import { colors, fonts, radius } from "@/theme/tokens";
 
 const LEAGUE_FILTERS = [
@@ -156,7 +157,11 @@ export default function ProfileScreen() {
             streak: Math.max(prev.streak, Number(remote.streak) || 0),
           };
           void AsyncStorage.setItem(localStorageKey, JSON.stringify(merged)).catch(() => {});
-          if (merged.favoriteClubs.length) void saveLocalFavoriteTeams(merged.favoriteClubs.map((c) => c.name));
+          if (merged.favoriteClubs.length) {
+            const names = merged.favoriteClubs.map((c) => c.name);
+            void saveLocalFavoriteTeams(names);
+            void syncFavoriteTeamsToPushServer(names, token);
+          }
           return merged;
         });
       })
@@ -234,7 +239,9 @@ export default function ProfileScreen() {
       const next = { ...prev, ...patch };
       void AsyncStorage.setItem(localStorageKey, JSON.stringify(next)).catch(() => {});
       if (patch.favoriteClubs) {
-        void saveLocalFavoriteTeams(patch.favoriteClubs.map((c) => c.name));
+        const names = patch.favoriteClubs.map((c) => c.name);
+        void saveLocalFavoriteTeams(names);
+        void syncFavoriteTeamsToPushServer(names, token);
       }
       if (token && userKey) {
         fetch(`${serverOrigin}/api/user-preferences`, {

@@ -1,8 +1,9 @@
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { getServerOrigin } from "./api";
+import { navigateFromNotification } from "@/navigation/navigationRef";
 
 // Show WhatsApp-style heads-up banners with sound even when the app is open!
 Notifications.setNotificationHandler({
@@ -16,6 +17,7 @@ Notifications.setNotificationHandler({
 });
 
 let responseSub: Notifications.EventSubscription | null = null;
+let handledInitialNotif = false;
 let lastRegisteredPushToken: string | null = null;
 
 export function getLastRegisteredPushToken(): string | null {
@@ -47,12 +49,57 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
 }
 
 /**
+ * Syncs the user's favorite clubs to the backend PushDevice record in MongoDB
+ * so server-side FCM v1 live match pushes arrive even when the app is swiped/killed.
+ */
+export async function syncFavoriteTeamsToPushServer(
+  teams: string[],
+  authToken?: string | null
+): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const clean = [...new Set(teams.map((t) => String(t || "").trim()).filter(Boolean))].slice(0, 30);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    await fetch(`${getServerOrigin()}/api/notifications/preferences`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        token: lastRegisteredPushToken || undefined,
+        favoriteTeams: clean,
+      }),
+    }).catch(() => {});
+  } catch {}
+}
+
+/**
  * Requests OS notification permission, gets the Expo Push Token (FCM v1 on Android),
  * and registers the device on the unified FootballVerse backend so push notifications
  * arrive outside the app even when closed — just like WhatsApp.
  */
 export async function registerForPushNotifications(authToken?: string | null): Promise<string | null> {
-  if (Platform.OS === "web" || !Device.isDevice) return null;
+  if (Platform.OS === "web") return null;
+
+  // Always wire in-app notification tap routing (even before token registration finishes)
+  if (!responseSub) {
+    responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response?.notification?.request?.content?.data as Record<string, any> | undefined;
+      navigateFromNotification(data);
+    });
+  }
+  if (!handledInitialNotif) {
+    handledInitialNotif = true;
+    Notifications.getLastNotificationResponseAsync()
+      .then((last) => {
+        const data = last?.notification?.request?.content?.data as Record<string, any> | undefined;
+        if (data && Object.keys(data).length > 0) {
+          navigateFromNotification(data);
+        }
+      })
+      .catch(() => {});
+  }
+
+  if (!Device.isDevice) return null;
 
   try {
     await ensureAndroidNotificationChannels();
@@ -74,7 +121,7 @@ export async function registerForPushNotifications(authToken?: string | null): P
     if (!expoPushToken) return null;
     lastRegisteredPushToken = expoPushToken;
 
-    const appVersion = Constants?.expoConfig?.version || "0.2.0";
+    const appVersion = Constants?.expoConfig?.version || "0.3.3";
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
@@ -88,14 +135,14 @@ export async function registerForPushNotifications(authToken?: string | null): P
       }),
     }).catch(() => {});
 
-    if (!responseSub) {
-      responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
-        const url = response?.notification?.request?.content?.data?.url;
-        if (typeof url === "string" && /^https?:\/\//i.test(url)) {
-          void Linking.openURL(url).catch(() => {});
-        }
-      });
-    }
+    // Auto-sync any locally saved favorite clubs to MongoDB PushDevice so server-side FCM v1 pushes work immediately
+    try {
+      const { loadLocalFavoriteTeams } = await import("./backgroundAlerts");
+      const savedTeams = await loadLocalFavoriteTeams();
+      if (savedTeams.length > 0) {
+        await syncFavoriteTeamsToPushServer(savedTeams, authToken);
+      }
+    } catch {}
 
     return expoPushToken;
   } catch {
