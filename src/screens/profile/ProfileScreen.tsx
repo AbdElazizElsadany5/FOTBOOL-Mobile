@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert, Modal, Image, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert, Modal, Image, ActivityIndicator, Keyboard, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import StadiumGlow from "@/components/StadiumGlow";
 import GlassCard from "@/components/GlassCard";
 import SecondaryButton from "@/components/SecondaryButton";
@@ -51,13 +51,31 @@ const norm = (s: string) => s.trim().toLowerCase();
 
 export default function ProfileScreen() {
   const navigation = useMainNav();
+  const insets = useSafeAreaInsets();
   const user = useAppStore((s) => s.user);
   const token = useAppStore((s) => s.token);
   const serverOrigin = useAppStore((s) => s.serverOrigin);
   const bookmarks = useAppStore((s) => s.bookmarks);
   const signOut = useAppStore((s) => s.signOut);
 
+  const [kbHeight, setKbHeight] = useState(0);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const s1 = Keyboard.addListener(showEvent, (e) => setKbHeight(e.endCoordinates?.height || 0));
+    const s2 = Keyboard.addListener(hideEvent, () => setKbHeight(0));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
+
+  const closePicker = () => {
+    Keyboard.dismiss();
+    setPicker(null);
+  };
   const [picker, setPicker] = useState<PickerKind>(null);
   const [query, setQuery] = useState("");
   const [clubLeague, setClubLeague] = useState("egypt");
@@ -534,14 +552,33 @@ export default function ProfileScreen() {
         </ScrollView>
 
         {/* Multi-Select Picker Modal with League Filter */}
-        <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
-          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
-            <View style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "82%", gap: 12 }}>
+        <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={closePicker}>
+          <Pressable
+            onPress={closePicker}
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.75)",
+              justifyContent: "flex-end",
+              paddingBottom: kbHeight > 0 ? kbHeight : 0,
+            }}
+          >
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={{
+                backgroundColor: colors.pitchSoft,
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+                padding: 18,
+                paddingBottom: kbHeight > 0 ? 12 : Math.max(insets.bottom, 18),
+                maxHeight: kbHeight > 0 ? "72%" : "82%",
+                gap: 12,
+              }}
+            >
               <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                 <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>
                   {picker === "club" ? "اختر أنديتك المفضلة" : picker === "national" ? "اختر منتخباتك المفضلة" : "اختر لاعبيك المفضلين"}
                 </Text>
-                <Pressable onPress={() => setPicker(null)} style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10, backgroundColor: colors.neon }}>
+                <Pressable onPress={closePicker} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.neon }}>
                   <Text style={{ color: colors.pitch, fontFamily: fonts.extra, fontSize: 12 }}>تم</Text>
                 </Pressable>
               </View>
@@ -569,6 +606,7 @@ export default function ProfileScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
                   style={{ flexGrow: 0, minHeight: 42 }}
                   contentContainerStyle={{ gap: 8, flexDirection: "row-reverse", alignItems: "center", paddingVertical: 2 }}
                 >
@@ -598,7 +636,7 @@ export default function ProfileScreen() {
                 </ScrollView>
               )}
 
-              <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 24 }}>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
                 {picker === "club" &&
                   (loadingClubs ? (
                     <ActivityIndicator color={colors.neon} style={{ marginVertical: 20 }} />
@@ -687,8 +725,8 @@ export default function ProfileScreen() {
                     })
                   ))}
               </ScrollView>
-            </View>
-          </View>
+            </Pressable>
+          </Pressable>
         </Modal>
       </SafeAreaView>
     </View>
