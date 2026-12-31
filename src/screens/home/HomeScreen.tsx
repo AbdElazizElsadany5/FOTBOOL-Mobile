@@ -192,51 +192,127 @@ export default function HomeScreen() {
                 </Pressable>
               ) : null}
 
-              {/* Live & Featured Matches Carousel */}
-              <View style={{ marginBottom: 22 }}>
-                <View style={{ paddingHorizontal: PAD }}>
-                  <SectionHeader title="مباريات اليوم والمباشر" onSeeAll={() => tabsNav.navigate("Matches")} />
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: PAD, gap: 10, flexDirection: "row-reverse" }}>
-                  {liveMatches.map((m) => {
-                    const isLive = m.state === "live";
-                    return (
-                      <Pressable
-                        key={m.id}
-                        onPress={() => tabsNav.navigate("Matches")}
-                        style={{
-                          width: cardWidth,
-                          padding: 13,
-                          borderRadius: 18,
-                          backgroundColor: colors.card,
-                          borderWidth: 1,
-                          borderColor: isLive ? "rgba(239,68,68,0.45)" : colors.cardBorder,
-                          gap: 10,
-                        }}
-                      >
-                        <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-                          <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }} numberOfLines={1}>
-                            {m.league.name}
-                          </Text>
-                          <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 10 }}>
-                            {isLive ? "● مباشر" : m.state === "finished" ? "انتهت" : "قادمة"}
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "left" }} numberOfLines={1}>
-                            {m.home.name}
-                          </Text>
-                          <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 19 }}>
-                            {m.state === "upcoming" ? "VS" : `${m.goals.home ?? 0}:${m.goals.away ?? 0}`}
-                          </Text>
-                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right" }} numberOfLines={1}>
-                            {m.away.name}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
+              {/* Live & Featured Matches — Vertical Stacked Cards with Club Logos */}
+              <View style={{ marginBottom: 22, paddingHorizontal: PAD }}>
+                <SectionHeader title="مباريات اليوم والمباشر" onSeeAll={() => tabsNav.navigate("Matches")} />
+                {liveMatches.length === 0 ? (
+                  <GlassCard>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 13, textAlign: "center" }}>
+                      لا توجد مباريات متاحة اليوم حالياً.
+                    </Text>
+                  </GlassCard>
+                ) : (
+                  <View style={{ gap: 11 }}>
+                    {liveMatches.map((m) => {
+                      const isLive = m.state === "live";
+                      const isFinished = m.state === "finished";
+                      const kickoffTime = m.kickoff
+                        ? new Date(m.kickoff).toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit", hour12: true })
+                        : "";
+                      return (
+                        <Pressable
+                          key={m.id}
+                          onPress={() =>
+                            navigation.navigate("MatchDetail", {
+                              id: m.id,
+                              homeName: m.home.name,
+                              awayName: m.away.name,
+                              leagueName: m.league.name,
+                              homeLogo: m.home.photo,
+                              awayLogo: m.away.photo,
+                              homeGoals: m.goals.home,
+                              awayGoals: m.goals.away,
+                              state: m.state,
+                              clockLabel: m.clockLabel,
+                              kickoff: m.kickoff,
+                              venue: m.venue,
+                            })
+                          }
+                          style={{
+                            padding: 14,
+                            borderRadius: 18,
+                            backgroundColor: colors.card,
+                            borderWidth: 1,
+                            borderColor: isLive ? "rgba(239,68,68,0.5)" : colors.cardBorder,
+                            gap: 11,
+                          }}
+                        >
+                          {/* League & Status Row */}
+                          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6, flex: 1 }}>
+                              {m.league.logo ? (
+                                <Image source={{ uri: m.league.logo }} style={{ width: 16, height: 16, borderRadius: 4 }} resizeMode="contain" />
+                              ) : (
+                                <Ionicons name="trophy-outline" size={13} color={colors.gold} />
+                              )}
+                              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11, flex: 1, textAlign: "right" }} numberOfLines={1}>
+                                {m.league.name}
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                paddingHorizontal: 9,
+                                paddingVertical: 3,
+                                borderRadius: radius.pill,
+                                backgroundColor: isLive ? "rgba(239,68,68,0.18)" : isFinished ? "rgba(255,255,255,0.06)" : "rgba(57,255,136,0.12)",
+                              }}
+                            >
+                              <Text style={{ color: isLive ? "#ff7b7b" : isFinished ? colors.muted : colors.neon, fontFamily: fonts.extra, fontSize: 10.5 }}>
+                                {isLive ? `● ${m.clockLabel ? `${m.clockLabel}' ` : ""}مباشر` : isFinished ? "انتهت" : kickoffTime || "قادمة"}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Teams with Logos + Score (LTR to prevent reversed score) */}
+                          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                              {m.home.photo ? (
+                                <Image source={{ uri: m.home.photo }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
+                              ) : (
+                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(57,255,136,0.12)", alignItems: "center", justifyContent: "center" }}>
+                                  <Ionicons name="shield" size={14} color={colors.neon} />
+                                </View>
+                              )}
+                              <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "left" }} numberOfLines={2}>
+                                {m.home.name}
+                              </Text>
+                            </View>
+
+                            <View
+                              style={{
+                                minWidth: 64,
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 12,
+                                backgroundColor: "rgba(0,0,0,0.42)",
+                                borderWidth: 1,
+                                borderColor: isLive ? "rgba(239,68,68,0.4)" : "rgba(57,255,136,0.22)",
+                                alignItems: "center",
+                              }}
+                            >
+                              <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.display, fontSize: 18 }}>
+                                {m.state === "upcoming" ? "VS" : `${m.goals.home ?? 0} - ${m.goals.away ?? 0}`}
+                              </Text>
+                            </View>
+
+                            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                              {m.away.photo ? (
+                                <Image source={{ uri: m.away.photo }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
+                              ) : (
+                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(241,199,102,0.14)", alignItems: "center", justifyContent: "center" }}>
+                                  <Ionicons name="shield" size={14} color={colors.gold} />
+                                </View>
+                              )}
+                              <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }} numberOfLines={2}>
+                                {m.away.name}
+                              </Text>
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
 
               {/* World Leagues Strip */}

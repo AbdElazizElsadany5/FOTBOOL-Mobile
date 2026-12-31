@@ -341,11 +341,20 @@ export default function MatchesScreen() {
                       <Pressable
                         key={m.id}
                         onPress={() => {
-                          if (m.source === "goal" || m.source === "bsd") {
-                            navigation.navigate("MatchDetail", { id: m.id, homeName: m.home.name, awayName: m.away.name, leagueName: g.name });
-                          } else if (g.slug) {
-                            navigation.navigate("LeagueDetail", { id: g.slug, name: g.name });
-                          }
+                          navigation.navigate("MatchDetail", {
+                            id: m.id,
+                            homeName: m.home.name,
+                            awayName: m.away.name,
+                            leagueName: g.name,
+                            homeLogo: m.home.photo,
+                            awayLogo: m.away.photo,
+                            homeGoals: m.goals.home,
+                            awayGoals: m.goals.away,
+                            state: m.state,
+                            clockLabel: m.clockLabel,
+                            kickoff: m.kickoff,
+                            venue: m.venue,
+                          });
                         }}
                         style={{
                           padding: 12,

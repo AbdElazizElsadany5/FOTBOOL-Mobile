@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import StadiumGlow from "@/components/StadiumGlow";
+import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
 import {
   mobilePlayersApi,
@@ -39,6 +40,7 @@ const POS_COLORS: Record<Position, string> = {
 };
 
 export default function PlayersScreen() {
+  const navigation = useMainNav();
   const [mode, setMode] = useState<"leagues" | "global">("leagues");
   const [league, setLeague] = useState("all");
   const [position, setPosition] = useState<"ALL" | Position>("ALL");
@@ -289,7 +291,14 @@ export default function PlayersScreen() {
                 return (
                   <Pressable
                     key={`${p.competitionId}-${p.id}`}
-                    onPress={() => setSelected(p)}
+                    onPress={() =>
+                      navigation.navigate("PlayerDetail", {
+                        id: p.id,
+                        name: p.name,
+                        club: p.clubName,
+                        photo: avatarUri,
+                      })
+                    }
                     style={{
                       padding: 14,
                       borderRadius: 16,

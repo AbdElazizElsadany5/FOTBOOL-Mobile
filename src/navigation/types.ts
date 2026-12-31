@@ -18,8 +18,21 @@ export type MainStackParamList = {
   Notifications: undefined;
   Search: undefined;
   NewsDetail: { id: string; title?: string; summary?: string; source?: string; time?: string; category?: string; url?: string };
-  MatchDetail: { id: string; homeName?: string; awayName?: string; leagueName?: string };
-  PlayerDetail: { id: string; name?: string };
+  MatchDetail: {
+    id: string;
+    homeName?: string;
+    awayName?: string;
+    leagueName?: string;
+    homeLogo?: string | null;
+    awayLogo?: string | null;
+    homeGoals?: number | null;
+    awayGoals?: number | null;
+    state?: string;
+    clockLabel?: string | null;
+    kickoff?: string;
+    venue?: string | null;
+  };
+  PlayerDetail: { id: string; name?: string; club?: string | null; photo?: string | null };
   TeamDetail: { id: string; name?: string };
   AiAnalyst: undefined;
   Predictions: undefined;
