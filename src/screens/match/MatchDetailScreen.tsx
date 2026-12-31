@@ -116,9 +116,83 @@ export default function MatchDetailScreen({ route }: Props) {
   const venue = detail?.venue || initVenue || null;
   const state = detail?.state || initState || (homeGoals !== null ? "finished" : "upcoming");
   const isLive = state === "live";
-  const events: any[] = Array.isArray(detail?.events) ? detail.events : [];
-  const stats: any[] = Array.isArray(detail?.statistics) ? detail.statistics : [];
-  const lineups: any[] = Array.isArray(detail?.lineups) ? detail.lineups : [];
+
+  // Normalize nested GOAL `detail.detail` shape + flat ESPN/BSD shapes!
+  const inner = detail?.detail || detail || {};
+  const rawEvents: any[] = Array.isArray(inner?.events) ? inner.events : [];
+  const rawCards: any[] = Array.isArray(inner?.cards) ? inner.cards : [];
+  const events: any[] = [
+    ...rawEvents.map((ev) => ({
+      minute: ev.minute ?? ev.time ?? "",
+      type: ev.type === "GOAL" ? "⚽ هدف" : ev.type || "حدث",
+      player: ev.player || ev.detail || "",
+      team: ev.team || (ev.side === "home" ? homeTitle : ev.side === "away" ? awayTitle : ""),
+    })),
+    ...rawCards.map((c) => ({
+      minute: c.minute ?? c.time ?? "",
+      type: String(c.card || c.type || "").toLowerCase().includes("red") ? "🟥 طرد" : "🟨 إنذار",
+      player: c.player || "",
+      team: c.side === "home" ? homeTitle : c.side === "away" ? awayTitle : "",
+    })),
+  ].sort((a, b) => (parseInt(String(a.minute), 10) || 0) - (parseInt(String(b.minute), 10) || 0));
+
+  const rawStats: any[] = Array.isArray(inner?.statistics) ? inner.statistics : [];
+  const stats: any[] = rawStats
+    .filter((s) => !s.half || s.half === "full")
+    .map((s) => ({
+      label: s.label || s.type || "إحصائية",
+      home: s.home ?? s.variants?.[0]?.home ?? "—",
+      away: s.away ?? s.variants?.[0]?.away ?? "—",
+    }));
+
+  const rawLineups = inner?.lineups;
+  const lineups: Array<{ team: string; formation?: string; players: Array<{ name: string; number?: string; starter?: boolean }> }> =
+    Array.isArray(rawLineups)
+      ? rawLineups
+      : rawLineups && typeof rawLineups === "object"
+        ? [
+            ...(rawLineups.home
+              ? [
+                  {
+                    team: homeTitle,
+                    formation: detail?.formations?.home || rawLineups.home?.formation || "",
+                    players: [
+                      ...((rawLineups.home.starting || rawLineups.home.startXI || []).map((p: any) => ({
+                        name: p.name || p.label || p.player?.name || "",
+                        number: p.number ? String(p.number) : "",
+                        starter: true,
+                      }))),
+                      ...((rawLineups.home.substitutes || rawLineups.home.subs || []).map((p: any) => ({
+                        name: p.name || p.label || p.player?.name || "",
+                        number: p.number ? String(p.number) : "",
+                        starter: false,
+                      }))),
+                    ].filter((p) => p.name),
+                  },
+                ]
+              : []),
+            ...(rawLineups.away
+              ? [
+                  {
+                    team: awayTitle,
+                    formation: detail?.formations?.away || rawLineups.away?.formation || "",
+                    players: [
+                      ...((rawLineups.away.starting || rawLineups.away.startXI || []).map((p: any) => ({
+                        name: p.name || p.label || p.player?.name || "",
+                        number: p.number ? String(p.number) : "",
+                        starter: true,
+                      }))),
+                      ...((rawLineups.away.substitutes || rawLineups.away.subs || []).map((p: any) => ({
+                        name: p.name || p.label || p.player?.name || "",
+                        number: p.number ? String(p.number) : "",
+                        starter: false,
+                      }))),
+                    ].filter((p) => p.name),
+                  },
+                ]
+              : []),
+          ].filter((l) => l.players.length > 0)
+        : [];
   const kickoffLabel = initKickoff
     ? new Date(initKickoff).toLocaleString("ar-EG", {
         weekday: "short",
@@ -324,7 +398,7 @@ export default function MatchDetailScreen({ route }: Props) {
                         <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>{lu.formation}</Text>
                       ) : null}
                     </View>
-                    {(lu.players || lu.startXI || []).slice(0, 18).map((p: any, j: number) => {
+                    {(lu.players || []).slice(0, 22).map((p: any, j: number) => {
                       const pName = p.name || p.player?.name || p.label || "";
                       if (!pName) return null;
                       return (
