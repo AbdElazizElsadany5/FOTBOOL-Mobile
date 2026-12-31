@@ -8,36 +8,85 @@ import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { WORLD_COMPETITIONS } from "@/services/api";
 
+type KindTab = "all" | "league" | "tournament";
+
 export default function LeaguesScreen() {
   const navigation = useMainNav();
   const [query, setQuery] = useState("");
   const [region, setRegion] = useState("الكل");
+  const [kindTab, setKindTab] = useState<KindTab>("all");
+
+  const leaguesCount = useMemo(() => WORLD_COMPETITIONS.filter((c) => c.kind === "league").length, []);
+  const tournamentsCount = useMemo(() => WORLD_COMPETITIONS.filter((c) => c.kind === "tournament").length, []);
 
   const regions = useMemo(
-    () => ["الكل", ...Array.from(new Set(WORLD_COMPETITIONS.map((c) => c.region)))],
-    []
+    () => [
+      "الكل",
+      ...Array.from(
+        new Set(
+          WORLD_COMPETITIONS.filter((c) => kindTab === "all" || c.kind === kindTab).map((c) => c.region)
+        )
+      ),
+    ],
+    [kindTab]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return WORLD_COMPETITIONS.filter((c) => {
+      if (kindTab !== "all" && c.kind !== kindTab) return false;
       if (region !== "الكل" && c.region !== region) return false;
       if (q && !`${c.name} ${c.region} ${c.id}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [query, region]);
+  }, [query, region, kindTab]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="neon" />
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScreenTopBar title={`الدوريات العالمية (${WORLD_COMPETITIONS.length})`} />
+        <ScreenTopBar title={`الدوريات والبطولات (${WORLD_COMPETITIONS.length})`} />
 
         <View style={{ paddingHorizontal: 16, gap: 10, marginBottom: 12 }}>
+          {/* Leagues vs Tournaments & Cups Switcher */}
+          <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+            {(
+              [
+                ["all", `الكل (${WORLD_COMPETITIONS.length})`],
+                ["league", `الدوريات (${leaguesCount})`],
+                ["tournament", `البطولات والكؤوس (${tournamentsCount})`],
+              ] as const
+            ).map(([k, label]) => {
+              const active = kindTab === k;
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => {
+                    setKindTab(k);
+                    setRegion("الكل");
+                  }}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 12,
+                    backgroundColor: active ? colors.neon : colors.card,
+                    borderWidth: 1,
+                    borderColor: active ? colors.neon : colors.cardBorder,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="ابحث عن دوري: الإنجليزي، المصري، المغربي، البرازيلي..."
+            placeholder="ابحث عن دوري أو كأس: كأس مصر، المصري، الإنجليزي..."
             placeholderTextColor={colors.muted}
             style={{
               height: 44,
@@ -51,6 +100,7 @@ export default function LeaguesScreen() {
               textAlign: "right",
             }}
           />
+
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, flexDirection: "row-reverse" }}>
             {regions.map((r) => {
               const active = region === r;
@@ -84,7 +134,7 @@ export default function LeaguesScreen() {
                 borderRadius: 16,
                 backgroundColor: colors.card,
                 borderWidth: 1,
-                borderColor: colors.cardBorder,
+                borderColor: c.kind === "tournament" ? "rgba(241,199,102,0.28)" : colors.cardBorder,
                 flexDirection: "row-reverse",
                 alignItems: "center",
                 justifyContent: "space-between",
@@ -96,9 +146,9 @@ export default function LeaguesScreen() {
                     width: 44,
                     height: 44,
                     borderRadius: 12,
-                    backgroundColor: "rgba(57,255,136,0.1)",
+                    backgroundColor: c.kind === "tournament" ? "rgba(241,199,102,0.12)" : "rgba(57,255,136,0.1)",
                     borderWidth: 1,
-                    borderColor: "rgba(57,255,136,0.28)",
+                    borderColor: c.kind === "tournament" ? "rgba(241,199,102,0.35)" : "rgba(57,255,136,0.28)",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
@@ -108,11 +158,11 @@ export default function LeaguesScreen() {
                 <View>
                   <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "right" }}>{c.name}</Text>
                   <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>
-                    {c.region} · موسم {c.season}
+                    {c.region} · {c.kind === "tournament" ? "بطولة / كأس" : "دوري"} · موسم {c.season}
                   </Text>
                 </View>
               </View>
-              <Ionicons name="chevron-back" size={18} color={colors.neon} />
+              <Ionicons name="chevron-back" size={18} color={c.kind === "tournament" ? colors.gold : colors.neon} />
             </Pressable>
           ))}
         </ScrollView>
