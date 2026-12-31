@@ -16,6 +16,103 @@ import type { MainStackParamList } from "@/navigation/types";
 type Props = NativeStackScreenProps<MainStackParamList, "MatchDetail">;
 type TabKey = "events" | "lineups" | "stats";
 
+const mobilePitchPhotoCache = new Map<string, string | null>();
+
+function PitchPlayerAvatar({
+  name,
+  initialPhoto,
+  number,
+  accentColor,
+  serverOrigin,
+}: {
+  name: string;
+  initialPhoto?: string | null;
+  number?: string;
+  accentColor: string;
+  serverOrigin: string;
+}) {
+  const key = name.trim().toLowerCase();
+  const [uri, setUri] = useState<string | null>(() => {
+    if (initialPhoto && /^https?:\/\//.test(initialPhoto)) return initialPhoto;
+    if (initialPhoto && initialPhoto.startsWith("/")) return `${serverOrigin}${initialPhoto}`;
+    return mobilePitchPhotoCache.get(key) ?? null;
+  });
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (uri || !key || mobilePitchPhotoCache.has(key)) return;
+    let active = true;
+    fetch(`${serverOrigin}/api/player-photo?name=${encodeURIComponent(name)}`)
+      .then((r) => (r.ok ? r.json() : { photo: null }))
+      .then((d) => {
+        const raw = typeof d?.photo === "string" ? d.photo : null;
+        const resolved = raw ? (raw.startsWith("/") ? `${serverOrigin}${raw}` : raw) : null;
+        mobilePitchPhotoCache.set(key, resolved);
+        if (active && resolved) {
+          setUri(resolved);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        mobilePitchPhotoCache.set(key, null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, name, serverOrigin, uri]);
+
+  return (
+    <View style={{ position: "relative", width: 48, height: 48 }}>
+      <View
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 24,
+          backgroundColor: "#0a1610",
+          borderWidth: 2,
+          borderColor: accentColor,
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+        }}
+      >
+        {uri && !failed ? (
+          <Image
+            source={{ uri }}
+            style={{ width: 44, height: 44, borderRadius: 22 }}
+            resizeMode="cover"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <Text style={{ color: "#ffffff", fontFamily: fonts.extra, fontSize: 15 }}>
+            {number || name.charAt(0)}
+          </Text>
+        )}
+      </View>
+      {number ? (
+        <View
+          style={{
+            position: "absolute",
+            bottom: -3,
+            right: -3,
+            minWidth: 19,
+            height: 19,
+            paddingHorizontal: 4,
+            borderRadius: 10,
+            backgroundColor: accentColor,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: 1.5,
+            borderColor: "#07110c",
+          }}
+        >
+          <Text style={{ color: "#05070a", fontFamily: fonts.extra, fontSize: 9.5 }}>{number}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export default function MatchDetailScreen({ route }: Props) {
   const navigation = useMainNav();
   const serverOrigin = useAppStore((s) => s.serverOrigin);
@@ -146,7 +243,7 @@ export default function MatchDetailScreen({ route }: Props) {
     }));
 
   const rawLineups = inner?.lineups;
-  const lineups: Array<{ team: string; formation?: string; players: Array<{ name: string; number?: string; starter?: boolean }> }> =
+  const lineups: Array<{ team: string; formation?: string; players: Array<{ name: string; number?: string; photo?: string | null; starter?: boolean }> }> =
     Array.isArray(rawLineups)
       ? rawLineups
       : rawLineups && typeof rawLineups === "object"
@@ -160,11 +257,13 @@ export default function MatchDetailScreen({ route }: Props) {
                       ...((rawLineups.home.starting || rawLineups.home.startXI || []).map((p: any) => ({
                         name: p.name || p.label || p.player?.name || "",
                         number: p.number ? String(p.number) : "",
+                        photo: p.photo || p.player?.photo || null,
                         starter: true,
                       }))),
                       ...((rawLineups.home.substitutes || rawLineups.home.subs || []).map((p: any) => ({
                         name: p.name || p.label || p.player?.name || "",
                         number: p.number ? String(p.number) : "",
+                        photo: p.photo || p.player?.photo || null,
                         starter: false,
                       }))),
                     ].filter((p) => p.name),
@@ -180,11 +279,13 @@ export default function MatchDetailScreen({ route }: Props) {
                       ...((rawLineups.away.starting || rawLineups.away.startXI || []).map((p: any) => ({
                         name: p.name || p.label || p.player?.name || "",
                         number: p.number ? String(p.number) : "",
+                        photo: p.photo || p.player?.photo || null,
                         starter: true,
                       }))),
                       ...((rawLineups.away.substitutes || rawLineups.away.subs || []).map((p: any) => ({
                         name: p.name || p.label || p.player?.name || "",
                         number: p.number ? String(p.number) : "",
+                        photo: p.photo || p.player?.photo || null,
                         starter: false,
                       }))),
                     ].filter((p) => p.name),
@@ -507,33 +608,24 @@ export default function MatchDetailScreen({ route }: Props) {
                                 return (
                                   <Pressable
                                     key={`${rIdx}-${pIdx}`}
-                                    onPress={() => navigation.navigate("PlayerDetail", { id: `p-${p.name}`, name: p.name, club: lu.team })}
-                                    style={{ alignItems: "center", flex: 1, maxWidth: 88, gap: 4 }}
+                                    onPress={() => navigation.navigate("PlayerDetail", { id: `p-${p.name}`, name: p.name, club: lu.team, photo: p.photo || null })}
+                                    style={{ alignItems: "center", flex: 1, maxWidth: 88, gap: 5 }}
                                   >
-                                    <View
-                                      style={{
-                                        width: 44,
-                                        height: 44,
-                                        borderRadius: 22,
-                                        backgroundColor: "#0a1610",
-                                        borderWidth: 2,
-                                        borderColor: accentColor,
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                      }}
-                                    >
-                                      <Text style={{ color: "#ffffff", fontFamily: fonts.extra, fontSize: 15 }}>
-                                        {p.number || p.name.charAt(0)}
-                                      </Text>
-                                    </View>
+                                    <PitchPlayerAvatar
+                                      name={p.name}
+                                      initialPhoto={p.photo}
+                                      number={p.number}
+                                      accentColor={accentColor}
+                                      serverOrigin={serverOrigin}
+                                    />
                                     <View
                                       style={{
                                         paddingHorizontal: 6,
                                         paddingVertical: 2,
                                         borderRadius: 6,
-                                        backgroundColor: "rgba(5, 10, 7, 0.82)",
+                                        backgroundColor: "rgba(5, 10, 7, 0.86)",
                                         borderWidth: 1,
-                                        borderColor: "rgba(255,255,255,0.12)",
+                                        borderColor: "rgba(255,255,255,0.14)",
                                       }}
                                     >
                                       <Text numberOfLines={1} style={{ color: "#f3f6f3", fontFamily: fonts.bold, fontSize: 10.5, textAlign: "center" }}>
