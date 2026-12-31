@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert, Modal, Image } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert, Modal, Image, ActivityIndicator } from "react-native";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,14 +10,28 @@ import SecondaryButton from "@/components/SecondaryButton";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
+import { saveLocalFavoriteTeams } from "@/services/backgroundAlerts";
 import { colors, fonts, radius } from "@/theme/tokens";
 
-const CLUBS = [
-  "الأهلي", "الزمالك", "بيراميدز", "المصري", "الاتحاد السكندري", "سيراميكا كليوباترا",
-  "Real Madrid", "Barcelona", "Liverpool", "Manchester City", "Arsenal", "Chelsea",
-  "Manchester United", "Tottenham Hotspur", "Bayern Munich", "PSG", "Inter", "AC Milan",
-  "Juventus", "Napoli", "الهلال", "النصر", "الاتحاد", "الأهلي السعودي",
+const LEAGUE_FILTERS = [
+  { id: "egypt", label: "الدوري المصري" },
+  { id: "pl", label: "الدوري الإنجليزي" },
+  { id: "laliga", label: "الدوري الإسباني" },
+  { id: "serie-a", label: "الدوري الإيطالي" },
+  { id: "bl1", label: "الدوري الألماني" },
+  { id: "ligue1", label: "الدوري الفرنسي" },
+  { id: "saudi", label: "دوري روشن السعودي" },
 ];
+
+const FALLBACK_CLUBS: Record<string, string[]> = {
+  egypt: ["الأهلي", "الزمالك", "بيراميدز", "المصري", "الاتحاد السكندري", "سيراميكا كليوباترا", "سموحة", "زد", "إنبي", "البنك الأهلي"],
+  pl: ["Liverpool", "Arsenal", "Manchester City", "Chelsea", "Manchester United", "Tottenham Hotspur", "Newcastle United", "Aston Villa"],
+  laliga: ["Real Madrid", "Barcelona", "Atletico Madrid", "Athletic Club", "Real Betis", "Sevilla", "Villarreal"],
+  "serie-a": ["Inter", "AC Milan", "Juventus", "Napoli", "AS Roma", "Atalanta", "Lazio"],
+  bl1: ["Bayern Munich", "Borussia Dortmund", "Bayer Leverkusen", "RB Leipzig"],
+  ligue1: ["PSG", "Marseille", "Monaco", "Lyon", "Lille"],
+  saudi: ["الهلال", "النصر", "الاتحاد", "الأهلي السعودي", "الشباب", "القادسية"],
+};
 
 const NATIONS = [
   { name: "مصر", code: "eg" }, { name: "السعودية", code: "sa" }, { name: "المغرب", code: "ma" },
@@ -27,23 +41,12 @@ const NATIONS = [
   { name: "إنجلترا", code: "gb-eng" }, { name: "ألمانيا", code: "de" }, { name: "البرتغال", code: "pt" },
 ];
 
-const PLAYERS = [
-  { name: "Mohamed Salah", ar: "محمد صلاح", club: "Liverpool" },
-  { name: "Omar Marmoush", ar: "عمر مرموش", club: "Tottenham Hotspur" },
-  { name: "Kylian Mbappé", ar: "كيليان مبابي", club: "Real Madrid" },
-  { name: "Lamine Yamal", ar: "لامين يامال", club: "Barcelona" },
-  { name: "Lionel Messi", ar: "ليونيل ميسي", club: "Inter Miami" },
-  { name: "Cristiano Ronaldo", ar: "كريستيانو رونالدو", club: "Al Nassr" },
-  { name: "Erling Haaland", ar: "إيرلينغ هالاند", club: "Manchester City" },
-  { name: "Vinícius Júnior", ar: "فينيسيوس جونيور", club: "Real Madrid" },
-  { name: "Jude Bellingham", ar: "جود بيلينغهام", club: "Real Madrid" },
-  { name: "Pedri", ar: "بيدري", club: "Barcelona" },
-  { name: "Harry Kane", ar: "هاري كين", club: "Bayern Munich" },
-  { name: "Emam Ashour", ar: "إمام عاشور", club: "Al Ahly" },
-  { name: "Zizo", ar: "زيزو", club: "Al Ahly" },
-];
-
+type FavClub = { name: string; league?: string | null; logo?: string | null };
+type FavNation = { name: string; code?: string | null };
+type FavPlayer = { name: string; ar?: string | null; club?: string | null; photo?: string | null };
 type PickerKind = "club" | "national" | "player" | null;
+
+const norm = (s: string) => s.trim().toLowerCase();
 
 export default function ProfileScreen() {
   const navigation = useMainNav();
@@ -56,53 +59,173 @@ export default function ProfileScreen() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [picker, setPicker] = useState<PickerKind>(null);
   const [query, setQuery] = useState("");
+  const [clubLeague, setClubLeague] = useState("egypt");
+  const [leagueClubs, setLeagueClubs] = useState<Array<{ name: string; logo?: string | null }>>([]);
+  const [loadingClubs, setLoadingClubs] = useState(false);
+
+  const [playerLeague, setPlayerLeague] = useState("all");
+  const [catalogPlayers, setCatalogPlayers] = useState<FavPlayer[]>([]);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
+
   const [prefs, setPrefs] = useState<{
-    favoriteClub: { name: string } | null;
-    favoriteNationalTeam: { name: string; code?: string | null } | null;
-    favoritePlayer: { name: string; club?: string | null } | null;
+    favoriteClubs: FavClub[];
+    favoriteNationalTeams: FavNation[];
+    favoritePlayers: FavPlayer[];
     xp: number;
     streak: number;
   }>({
-    favoriteClub: null,
-    favoriteNationalTeam: null,
-    favoritePlayer: null,
+    favoriteClubs: [],
+    favoriteNationalTeams: [],
+    favoritePlayers: [],
     xp: user?.xp || 0,
     streak: 0,
   });
 
-  const appVersion = Constants.expoConfig?.version || "0.3.2";
+  const appVersion = Constants.expoConfig?.version || "0.3.3";
   const userKey = token ? user?.email || user?.name || "member" : "guest";
 
-  // Sync favorites & XP with the exact same MongoDB Atlas endpoint as Web!
+  // Sync multi-favorites & XP with MongoDB Atlas (same endpoint as Web!)
   useEffect(() => {
     if (!token || !userKey) return;
-    fetch(`${serverOrigin}/api/user-preferences?user=${encodeURIComponent(userKey)}`)
+    fetch(`${serverOrigin}/api/user-preferences?user=${encodeURIComponent(userKey)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((remote) => {
         if (!remote) return;
+        const clubs: FavClub[] = Array.isArray(remote.favoriteClubs)
+          ? remote.favoriteClubs
+          : remote.favoriteClub
+            ? [remote.favoriteClub]
+            : [];
+        const nations: FavNation[] = Array.isArray(remote.favoriteNationalTeams)
+          ? remote.favoriteNationalTeams
+          : remote.favoriteNationalTeam
+            ? [remote.favoriteNationalTeam]
+            : [];
+        const players: FavPlayer[] = Array.isArray(remote.favoritePlayers)
+          ? remote.favoritePlayers
+          : remote.favoritePlayer
+            ? [remote.favoritePlayer]
+            : [];
         setPrefs((prev) => ({
           ...prev,
-          favoriteClub: remote.favoriteClub ?? prev.favoriteClub,
-          favoriteNationalTeam: remote.favoriteNationalTeam ?? prev.favoriteNationalTeam,
-          favoritePlayer: remote.favoritePlayer ?? prev.favoritePlayer,
+          favoriteClubs: clubs.length ? clubs : prev.favoriteClubs,
+          favoriteNationalTeams: nations.length ? nations : prev.favoriteNationalTeams,
+          favoritePlayers: players.length ? players : prev.favoritePlayers,
           xp: Math.max(prev.xp, Number(remote.xp) || 0),
           streak: Math.max(prev.streak, Number(remote.streak) || 0),
         }));
+        if (clubs.length) void saveLocalFavoriteTeams(clubs.map((c) => c.name));
       })
       .catch(() => {});
   }, [token, userKey, serverOrigin]);
 
-  const savePref = async (patch: Partial<typeof prefs>) => {
-    setPrefs((prev) => ({ ...prev, ...patch }));
-    setPicker(null);
-    setQuery("");
-    if (token && userKey) {
-      fetch(`${serverOrigin}/api/user-preferences`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user: userKey, ...patch }),
-      }).catch(() => {});
-    }
+  // Fetch clubs when League filter changes inside Club Picker
+  useEffect(() => {
+    if (picker !== "club") return;
+    let active = true;
+    setLoadingClubs(true);
+    fetch(`${serverOrigin}/api/league-live?id=${encodeURIComponent(clubLeague)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active) return;
+        const list = Array.isArray(d?.clubs) ? d.clubs : [];
+        if (list.length) {
+          setLeagueClubs(list.map((c: any) => ({ name: c.name, logo: c.logo || null })));
+        } else {
+          setLeagueClubs((FALLBACK_CLUBS[clubLeague] || []).map((name) => ({ name, logo: null })));
+        }
+      })
+      .catch(() => {
+        if (active) setLeagueClubs((FALLBACK_CLUBS[clubLeague] || []).map((name) => ({ name, logo: null })));
+      })
+      .finally(() => {
+        if (active) setLoadingClubs(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [picker, clubLeague, serverOrigin]);
+
+  // Fetch players when searching/filtering inside Player Picker
+  useEffect(() => {
+    if (picker !== "player") return;
+    let active = true;
+    setLoadingPlayers(true);
+    const t = setTimeout(() => {
+      const params = new URLSearchParams({ mode: "leagues", limit: "30", sort: "stars" });
+      if (query.trim()) params.set("q", query.trim());
+      if (playerLeague !== "all") params.set("league", playerLeague);
+      fetch(`${serverOrigin}/api/players-catalog?${params.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!active) return;
+          const items = Array.isArray(d?.items) ? d.items : [];
+          setCatalogPlayers(
+            items.map((p: any) => ({
+              name: p.name,
+              ar: p.arabicName || p.name,
+              club: p.clubName || null,
+              photo: p.photo || null,
+            }))
+          );
+        })
+        .catch(() => {
+          if (active) setCatalogPlayers([]);
+        })
+        .finally(() => {
+          if (active) setLoadingPlayers(false);
+        });
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [picker, query, playerLeague, serverOrigin]);
+
+  const persistPrefs = (patch: Partial<typeof prefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.favoriteClubs) {
+        void saveLocalFavoriteTeams(patch.favoriteClubs.map((c) => c.name));
+      }
+      if (token && userKey) {
+        fetch(`${serverOrigin}/api/user-preferences`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ user: userKey, ...patch }),
+        }).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const toggleClub = (club: FavClub) => {
+    const exists = prefs.favoriteClubs.some((c) => norm(c.name) === norm(club.name));
+    const next = exists
+      ? prefs.favoriteClubs.filter((c) => norm(c.name) !== norm(club.name))
+      : [...prefs.favoriteClubs, club];
+    persistPrefs({ favoriteClubs: next });
+  };
+
+  const toggleNation = (nat: FavNation) => {
+    const exists = prefs.favoriteNationalTeams.some((n) => norm(n.name) === norm(nat.name));
+    const next = exists
+      ? prefs.favoriteNationalTeams.filter((n) => norm(n.name) !== norm(nat.name))
+      : [...prefs.favoriteNationalTeams, nat];
+    persistPrefs({ favoriteNationalTeams: next });
+  };
+
+  const togglePlayer = (pl: FavPlayer) => {
+    const exists = prefs.favoritePlayers.some((p) => norm(p.name) === norm(pl.name));
+    const next = exists
+      ? prefs.favoritePlayers.filter((p) => norm(p.name) !== norm(pl.name))
+      : [...prefs.favoritePlayers, pl];
+    persistPrefs({ favoritePlayers: next });
   };
 
   const handleManualUpdateCheck = async () => {
@@ -139,23 +262,14 @@ export default function ProfileScreen() {
 
   const filteredClubs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return CLUBS;
-    const hits = CLUBS.filter((c) => c.toLowerCase().includes(q));
-    return hits.length ? hits : [query.trim()];
-  }, [query]);
+    if (!q) return leagueClubs;
+    return leagueClubs.filter((c) => c.name.toLowerCase().includes(q));
+  }, [leagueClubs, query]);
 
   const filteredNations = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return NATIONS;
-    const hits = NATIONS.filter((n) => n.name.toLowerCase().includes(q));
-    return hits.length ? hits : [{ name: query.trim(), code: "" }];
-  }, [query]);
-
-  const filteredPlayers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return PLAYERS;
-    const hits = PLAYERS.filter((p) => p.name.toLowerCase().includes(q) || p.ar.toLowerCase().includes(q));
-    return hits.length ? hits : [{ name: query.trim(), ar: query.trim(), club: "" }];
+    return NATIONS.filter((n) => n.name.toLowerCase().includes(q));
   }, [query]);
 
   return (
@@ -194,96 +308,127 @@ export default function ProfileScreen() {
             </View>
           </LinearGradient>
 
-          {/* Synced Favorites Section */}
+          {/* Multi-Select Synced Favorites */}
           <GlassCard accent="neon">
             <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "right", marginBottom: 12 }}>
-              مفضلاتي الكروية (متزامنة مع الويب)
+              مفضلاتي الكروية (اختيار متعدد متزامن مع الويب)
             </Text>
-            <View style={{ gap: 10 }}>
-              {/* Favorite Club */}
-              <Pressable
-                onPress={() => setPicker("club")}
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 12,
-                  borderRadius: 14,
-                  backgroundColor: "rgba(255,255,255,0.04)",
-                  borderWidth: 1,
-                  borderColor: colors.cardBorder,
-                }}
-              >
-                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
-                  <Ionicons name="shield-half" size={20} color={colors.neon} />
-                  <View>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>النادي المفضل</Text>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>
-                      {prefs.favoriteClub?.name || "اضغط للاختيار"}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>تغيير</Text>
-              </Pressable>
 
-              {/* Favorite National Team */}
-              <Pressable
-                onPress={() => setPicker("national")}
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 12,
-                  borderRadius: 14,
-                  backgroundColor: "rgba(255,255,255,0.04)",
-                  borderWidth: 1,
-                  borderColor: colors.cardBorder,
-                }}
-              >
-                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
-                  {prefs.favoriteNationalTeam?.code ? (
-                    <Image
-                      source={{ uri: `https://flagcdn.com/w80/${prefs.favoriteNationalTeam.code}.png` }}
-                      style={{ width: 26, height: 18, borderRadius: 4 }}
-                    />
+            <View style={{ gap: 14 }}>
+              {/* Clubs */}
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5 }}>
+                    أنديتي المفضلة ({prefs.favoriteClubs.length})
+                  </Text>
+                  <Pressable onPress={() => { setQuery(""); setPicker("club"); }}>
+                    <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12.5 }}>+ إضافة نادي</Text>
+                  </Pressable>
+                </View>
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 7 }}>
+                  {prefs.favoriteClubs.length === 0 ? (
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12 }}>لم تختر أي نادي بعد</Text>
                   ) : (
-                    <Ionicons name="flag" size={20} color={colors.gold} />
+                    prefs.favoriteClubs.map((c) => (
+                      <Pressable
+                        key={c.name}
+                        onPress={() => toggleClub(c)}
+                        style={{
+                          flexDirection: "row-reverse",
+                          alignItems: "center",
+                          gap: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: radius.pill,
+                          backgroundColor: "rgba(57,255,136,0.12)",
+                          borderWidth: 1,
+                          borderColor: "rgba(57,255,136,0.35)",
+                        }}
+                      >
+                        <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>{c.name}</Text>
+                        <Ionicons name="close" size={14} color={colors.muted} />
+                      </Pressable>
+                    ))
                   )}
-                  <View>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>المنتخب المفضل</Text>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>
-                      {prefs.favoriteNationalTeam?.name || "اضغط للاختيار"}
-                    </Text>
-                  </View>
                 </View>
-                <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>تغيير</Text>
-              </Pressable>
+              </View>
 
-              {/* Favorite Player */}
-              <Pressable
-                onPress={() => setPicker("player")}
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 12,
-                  borderRadius: 14,
-                  backgroundColor: "rgba(255,255,255,0.04)",
-                  borderWidth: 1,
-                  borderColor: colors.cardBorder,
-                }}
-              >
-                <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
-                  <Ionicons name="person" size={20} color="#38BDF8" />
-                  <View>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>اللاعب المفضل</Text>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>
-                      {prefs.favoritePlayer?.name || "اضغط للاختيار"}
-                    </Text>
-                  </View>
+              {/* National Teams */}
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5 }}>
+                    منتخباتي المفضلة ({prefs.favoriteNationalTeams.length})
+                  </Text>
+                  <Pressable onPress={() => { setQuery(""); setPicker("national"); }}>
+                    <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 12.5 }}>+ إضافة منتخب</Text>
+                  </Pressable>
                 </View>
-                <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>تغيير</Text>
-              </Pressable>
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 7 }}>
+                  {prefs.favoriteNationalTeams.length === 0 ? (
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12 }}>لم تختر أي منتخب بعد</Text>
+                  ) : (
+                    prefs.favoriteNationalTeams.map((n) => (
+                      <Pressable
+                        key={n.name}
+                        onPress={() => toggleNation(n)}
+                        style={{
+                          flexDirection: "row-reverse",
+                          alignItems: "center",
+                          gap: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: radius.pill,
+                          backgroundColor: "rgba(241,199,102,0.12)",
+                          borderWidth: 1,
+                          borderColor: "rgba(241,199,102,0.35)",
+                        }}
+                      >
+                        {n.code ? <Image source={{ uri: `https://flagcdn.com/w40/${n.code}.png` }} style={{ width: 18, height: 12, borderRadius: 2 }} /> : null}
+                        <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>{n.name}</Text>
+                        <Ionicons name="close" size={14} color={colors.muted} />
+                      </Pressable>
+                    ))
+                  )}
+                </View>
+              </View>
+
+              {/* Players */}
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5 }}>
+                    لاعبيّ المفضلون ({prefs.favoritePlayers.length})
+                  </Text>
+                  <Pressable onPress={() => { setQuery(""); setPicker("player"); }}>
+                    <Text style={{ color: "#38BDF8", fontFamily: fonts.extra, fontSize: 12.5 }}>+ إضافة لاعب</Text>
+                  </Pressable>
+                </View>
+                <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 7 }}>
+                  {prefs.favoritePlayers.length === 0 ? (
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12 }}>لم تختر أي لاعب بعد</Text>
+                  ) : (
+                    prefs.favoritePlayers.map((p) => (
+                      <Pressable
+                        key={p.name}
+                        onPress={() => togglePlayer(p)}
+                        style={{
+                          flexDirection: "row-reverse",
+                          alignItems: "center",
+                          gap: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: radius.pill,
+                          backgroundColor: "rgba(56,189,248,0.12)",
+                          borderWidth: 1,
+                          borderColor: "rgba(56,189,248,0.35)",
+                        }}
+                      >
+                        <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>{p.ar || p.name}</Text>
+                        <Ionicons name="close" size={14} color={colors.muted} />
+                      </Pressable>
+                    ))
+                  )}
+                </View>
+              </View>
             </View>
           </GlassCard>
 
@@ -310,7 +455,7 @@ export default function ProfileScreen() {
               { label: "المحلل الذكي AI", icon: "sparkles-outline" as const, onPress: () => navigation.navigate("AiAnalyst") },
               { label: "مركز التوقعات", icon: "locate-outline" as const, onPress: () => navigation.navigate("Predictions") },
               { label: "ألعاب وتحديات (+76 ألف سؤال)", icon: "game-controller-outline" as const, onPress: () => navigation.navigate("Games") },
-              { label: "الدوريات العالمية (30+ دوري)", icon: "trophy-outline" as const, onPress: () => navigation.navigate("Leagues") },
+              { label: "الدوريات والبطولات (30+)", icon: "trophy-outline" as const, onPress: () => navigation.navigate("Leagues") },
               { label: "الإشعارات والتنبيهات", icon: "notifications-outline" as const, onPress: () => navigation.navigate("Notifications") },
               { label: `المحفوظات (${bookmarks.length})`, icon: "bookmark-outline" as const, onPress: () => navigation.navigate("Search") },
             ].map((row) => (
@@ -360,23 +505,23 @@ export default function ProfileScreen() {
           </Pressable>
         </ScrollView>
 
-        {/* Favorites Picker Modal */}
+        {/* Multi-Select Picker Modal with League Filter */}
         <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
           <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
-            <View style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "75%", gap: 12 }}>
+            <View style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "82%", gap: 12 }}>
               <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                 <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>
-                  {picker === "club" ? "اختر ناديك المفضل" : picker === "national" ? "اختر منتخبك المفضل" : "اختر لاعبك المفضل"}
+                  {picker === "club" ? "اختر أنديتك المفضلة" : picker === "national" ? "اختر منتخباتك المفضلة" : "اختر لاعبيك المفضلين"}
                 </Text>
-                <Pressable onPress={() => setPicker(null)}>
-                  <Ionicons name="close" size={24} color={colors.muted} />
+                <Pressable onPress={() => setPicker(null)} style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10, backgroundColor: colors.neon }}>
+                  <Text style={{ color: colors.pitch, fontFamily: fonts.extra, fontSize: 12 }}>تم</Text>
                 </Pressable>
               </View>
 
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="ابحث هنا..."
+                placeholder="ابحث بالاسم..."
                 placeholderTextColor={colors.muted}
                 style={{
                   height: 44,
@@ -391,41 +536,118 @@ export default function ProfileScreen() {
                 }}
               />
 
-              <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 20 }}>
+              {/* League Filter Pills for Clubs & Players */}
+              {(picker === "club" || picker === "player") && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, flexDirection: "row-reverse" }}>
+                  {(picker === "player" ? [{ id: "all", label: "كل الدوريات" }, ...LEAGUE_FILTERS] : LEAGUE_FILTERS).map((lg) => {
+                    const active = picker === "club" ? clubLeague === lg.id : playerLeague === lg.id;
+                    return (
+                      <Pressable
+                        key={lg.id}
+                        onPress={() => (picker === "club" ? setClubLeague(lg.id) : setPlayerLeague(lg.id))}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: radius.pill,
+                          backgroundColor: active ? colors.neon : colors.card,
+                          borderWidth: 1,
+                          borderColor: active ? colors.neon : colors.cardBorder,
+                        }}
+                      >
+                        <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.bold, fontSize: 11.5 }}>{lg.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 24 }}>
                 {picker === "club" &&
-                  filteredClubs.map((c) => (
-                    <Pressable
-                      key={c}
-                      onPress={() => void savePref({ favoriteClub: { name: c } })}
-                      style={{ padding: 13, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }}
-                    >
-                      <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14, textAlign: "right" }}>{c}</Text>
-                    </Pressable>
+                  (loadingClubs ? (
+                    <ActivityIndicator color={colors.neon} style={{ marginVertical: 20 }} />
+                  ) : (
+                    filteredClubs.map((c) => {
+                      const sel = prefs.favoriteClubs.some((x) => norm(x.name) === norm(c.name));
+                      return (
+                        <Pressable
+                          key={c.name}
+                          onPress={() => toggleClub({ name: c.name, league: clubLeague, logo: c.logo })}
+                          style={{
+                            flexDirection: "row-reverse",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: 13,
+                            borderRadius: 12,
+                            backgroundColor: sel ? "rgba(57,255,136,0.16)" : colors.card,
+                            borderWidth: 1,
+                            borderColor: sel ? colors.neon : colors.cardBorder,
+                          }}
+                        >
+                          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+                            {c.logo ? <Image source={{ uri: c.logo }} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null}
+                            <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14 }}>{c.name}</Text>
+                          </View>
+                          {sel && <Ionicons name="checkmark-circle" size={20} color={colors.neon} />}
+                        </Pressable>
+                      );
+                    })
                   ))}
 
                 {picker === "national" &&
-                  filteredNations.map((n) => (
-                    <Pressable
-                      key={n.name}
-                      onPress={() => void savePref({ favoriteNationalTeam: { name: n.name, code: n.code || null } })}
-                      style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, padding: 13, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }}
-                    >
-                      {n.code ? <Image source={{ uri: `https://flagcdn.com/w40/${n.code}.png` }} style={{ width: 24, height: 16, borderRadius: 3 }} /> : null}
-                      <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14 }}>{n.name}</Text>
-                    </Pressable>
-                  ))}
+                  filteredNations.map((n) => {
+                    const sel = prefs.favoriteNationalTeams.some((x) => norm(x.name) === norm(n.name));
+                    return (
+                      <Pressable
+                        key={n.name}
+                        onPress={() => toggleNation({ name: n.name, code: n.code })}
+                        style={{
+                          flexDirection: "row-reverse",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: 13,
+                          borderRadius: 12,
+                          backgroundColor: sel ? "rgba(241,199,102,0.16)" : colors.card,
+                          borderWidth: 1,
+                          borderColor: sel ? colors.gold : colors.cardBorder,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+                          {n.code ? <Image source={{ uri: `https://flagcdn.com/w40/${n.code}.png` }} style={{ width: 24, height: 16, borderRadius: 3 }} /> : null}
+                          <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14 }}>{n.name}</Text>
+                        </View>
+                        {sel && <Ionicons name="checkmark-circle" size={20} color={colors.gold} />}
+                      </Pressable>
+                    );
+                  })}
 
                 {picker === "player" &&
-                  filteredPlayers.map((p) => (
-                    <Pressable
-                      key={p.name}
-                      onPress={() => void savePref({ favoritePlayer: { name: p.name, club: p.club || null } })}
-                      style={{ padding: 13, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }}
-                    >
-                      <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14, textAlign: "right" }}>
-                        {p.ar} {p.club ? `· ${p.club}` : ""}
-                      </Text>
-                    </Pressable>
+                  (loadingPlayers ? (
+                    <ActivityIndicator color={colors.neon} style={{ marginVertical: 20 }} />
+                  ) : (
+                    catalogPlayers.map((p) => {
+                      const sel = prefs.favoritePlayers.some((x) => norm(x.name) === norm(p.name));
+                      return (
+                        <Pressable
+                          key={`${p.name}-${p.club || ""}`}
+                          onPress={() => togglePlayer(p)}
+                          style={{
+                            flexDirection: "row-reverse",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: 13,
+                            borderRadius: 12,
+                            backgroundColor: sel ? "rgba(56,189,248,0.16)" : colors.card,
+                            borderWidth: 1,
+                            borderColor: sel ? "#38BDF8" : colors.cardBorder,
+                          }}
+                        >
+                          <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13.5 }}>
+                            {p.ar || p.name} {p.club ? `· ${p.club}` : ""}
+                          </Text>
+                          {sel && <Ionicons name="checkmark-circle" size={20} color="#38BDF8" />}
+                        </Pressable>
+                      );
+                    })
                   ))}
               </ScrollView>
             </View>
