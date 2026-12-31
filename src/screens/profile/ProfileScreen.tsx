@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, Pressable, TextInput, Linking, Alert, Modal, Image, ActivityIndicator } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -83,16 +84,35 @@ export default function ProfileScreen() {
 
   const appVersion = Constants.expoConfig?.version || "0.3.3";
   const userKey = token ? user?.email || user?.name || "member" : "guest";
+  const localStorageKey = `@fotbool_profile_prefs_v2:${userKey}`;
 
-  // Sync multi-favorites & XP with MongoDB Atlas (same endpoint as Web!)
+  // Load locally saved AsyncStorage favorites immediately, then merge with MongoDB Atlas!
   useEffect(() => {
-    if (!token || !userKey) return;
+    let active = true;
+    AsyncStorage.getItem(localStorageKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setPrefs((prev) => ({
+            ...prev,
+            favoriteClubs: Array.isArray(parsed.favoriteClubs) ? parsed.favoriteClubs : prev.favoriteClubs,
+            favoriteNationalTeams: Array.isArray(parsed.favoriteNationalTeams) ? parsed.favoriteNationalTeams : prev.favoriteNationalTeams,
+            favoritePlayers: Array.isArray(parsed.favoritePlayers) ? parsed.favoritePlayers : prev.favoritePlayers,
+            xp: Math.max(prev.xp, Number(parsed.xp) || 0),
+            streak: Math.max(prev.streak, Number(parsed.streak) || 0),
+          }));
+        }
+      })
+      .catch(() => {});
+
+    if (!token || !userKey) return () => { active = false; };
     fetch(`${serverOrigin}/api/user-preferences?user=${encodeURIComponent(userKey)}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((remote) => {
-        if (!remote) return;
+        if (!active || !remote) return;
         const clubs: FavClub[] = Array.isArray(remote.favoriteClubs)
           ? remote.favoriteClubs
           : remote.favoriteClub
@@ -108,18 +128,25 @@ export default function ProfileScreen() {
           : remote.favoritePlayer
             ? [remote.favoritePlayer]
             : [];
-        setPrefs((prev) => ({
-          ...prev,
-          favoriteClubs: clubs.length ? clubs : prev.favoriteClubs,
-          favoriteNationalTeams: nations.length ? nations : prev.favoriteNationalTeams,
-          favoritePlayers: players.length ? players : prev.favoritePlayers,
-          xp: Math.max(prev.xp, Number(remote.xp) || 0),
-          streak: Math.max(prev.streak, Number(remote.streak) || 0),
-        }));
-        if (clubs.length) void saveLocalFavoriteTeams(clubs.map((c) => c.name));
+        setPrefs((prev) => {
+          const merged = {
+            ...prev,
+            favoriteClubs: clubs.length ? clubs : prev.favoriteClubs,
+            favoriteNationalTeams: nations.length ? nations : prev.favoriteNationalTeams,
+            favoritePlayers: players.length ? players : prev.favoritePlayers,
+            xp: Math.max(prev.xp, Number(remote.xp) || 0),
+            streak: Math.max(prev.streak, Number(remote.streak) || 0),
+          };
+          void AsyncStorage.setItem(localStorageKey, JSON.stringify(merged)).catch(() => {});
+          if (merged.favoriteClubs.length) void saveLocalFavoriteTeams(merged.favoriteClubs.map((c) => c.name));
+          return merged;
+        });
       })
       .catch(() => {});
-  }, [token, userKey, serverOrigin]);
+    return () => {
+      active = false;
+    };
+  }, [token, userKey, serverOrigin, localStorageKey]);
 
   // Fetch clubs when League filter changes inside Club Picker
   useEffect(() => {
@@ -187,6 +214,7 @@ export default function ProfileScreen() {
   const persistPrefs = (patch: Partial<typeof prefs>) => {
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
+      void AsyncStorage.setItem(localStorageKey, JSON.stringify(next)).catch(() => {});
       if (patch.favoriteClubs) {
         void saveLocalFavoriteTeams(patch.favoriteClubs.map((c) => c.name));
       }
@@ -538,7 +566,12 @@ export default function ProfileScreen() {
 
               {/* League Filter Pills for Clubs & Players */}
               {(picker === "club" || picker === "player") && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, flexDirection: "row-reverse" }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={{ flexGrow: 0, minHeight: 42 }}
+                  contentContainerStyle={{ gap: 8, flexDirection: "row-reverse", alignItems: "center", paddingVertical: 2 }}
+                >
                   {(picker === "player" ? [{ id: "all", label: "كل الدوريات" }, ...LEAGUE_FILTERS] : LEAGUE_FILTERS).map((lg) => {
                     const active = picker === "club" ? clubLeague === lg.id : playerLeague === lg.id;
                     return (
@@ -546,15 +579,19 @@ export default function ProfileScreen() {
                         key={lg.id}
                         onPress={() => (picker === "club" ? setClubLeague(lg.id) : setPlayerLeague(lg.id))}
                         style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
+                          height: 36,
+                          paddingHorizontal: 14,
                           borderRadius: radius.pill,
                           backgroundColor: active ? colors.neon : colors.card,
                           borderWidth: 1,
                           borderColor: active ? colors.neon : colors.cardBorder,
+                          justifyContent: "center",
+                          alignItems: "center",
                         }}
                       >
-                        <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.bold, fontSize: 11.5 }}>{lg.label}</Text>
+                        <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.bold, fontSize: 12, lineHeight: 20 }}>
+                          {lg.label}
+                        </Text>
                       </Pressable>
                     );
                   })}
