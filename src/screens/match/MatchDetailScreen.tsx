@@ -61,6 +61,12 @@ function PitchPlayerAvatar({
     };
   }, [key, name, serverOrigin, uri]);
 
+  const proxiedUri =
+    uri && /^https:\/\//i.test(uri) && !uri.startsWith(serverOrigin)
+      ? `${serverOrigin}/api/img-proxy?url=${encodeURIComponent(uri)}`
+      : uri;
+  const showingPhoto = Boolean(proxiedUri && !failed);
+
   return (
     <View style={{ position: "relative", width: 48, height: 48 }}>
       <View
@@ -76,9 +82,9 @@ function PitchPlayerAvatar({
           overflow: "hidden",
         }}
       >
-        {uri && !failed ? (
+        {showingPhoto ? (
           <Image
-            source={{ uri, headers: { "User-Agent": "FOTBOOL-Mobile/1.0" } }}
+            source={{ uri: proxiedUri! }}
             style={{ width: 44, height: 44, borderRadius: 22 }}
             resizeMode="cover"
             onError={() => setFailed(true)}
@@ -89,7 +95,7 @@ function PitchPlayerAvatar({
           </Text>
         )}
       </View>
-      {number ? (
+      {showingPhoto && number ? (
         <View
           style={{
             position: "absolute",
