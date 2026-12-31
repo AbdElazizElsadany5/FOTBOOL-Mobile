@@ -78,7 +78,7 @@ function PitchPlayerAvatar({
       >
         {uri && !failed ? (
           <Image
-            source={{ uri }}
+            source={{ uri, headers: { "User-Agent": "FOTBOOL-Mobile/1.0" } }}
             style={{ width: 44, height: 44, borderRadius: 22 }}
             resizeMode="cover"
             onError={() => setFailed(true)}
