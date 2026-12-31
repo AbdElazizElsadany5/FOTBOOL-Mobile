@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "393762912572",
+    "project_id": "zizoo-18331",
+    "storage_bucket": "zizoo-18331.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:393762912572:android:1640743de4da9507328639",
+        "android_client_info": {
+          "package_name": "com.footballverse.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkEdf4iy1olYV05b95JHNThfifYyQ9588"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
