@@ -1,19 +1,24 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, RefreshControl } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, RefreshControl, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
+import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { mobileLeaguesApi, type LiveLeagueResponse } from "@/services/api";
+import { cairoDateOffset, mobileLeaguesApi, type LiveLeagueResponse } from "@/services/api";
 import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "LeagueDetail">;
 
 export default function LeagueDetailScreen({ route }: Props) {
+  const navigation = useMainNav();
   const { id, name } = route.params;
   const [tab, setTab] = useState<"table" | "scorers" | "matches" | "clubs">("table");
   const [stageKey, setStageKey] = useState("");
+  const [roundFilter, setRoundFilter] = useState<string>("today_live");
+  const [roundPickerOpen, setRoundPickerOpen] = useState(false);
   const [data, setData] = useState<LiveLeagueResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,17 +44,54 @@ export default function LeagueDetailScreen({ route }: Props) {
   useEffect(() => {
     void load(false);
     const timer = setInterval(() => {
-      void load(true);
-    }, 90_000);
+      void load(false);
+    }, 5 * 60_000);
     return () => clearInterval(timer);
   }, [load]);
 
   const title = data?.nameAr || name || id;
   const tableRows =
     (stageKey && data?.stages?.find((s) => s.key === stageKey)?.rows) || data?.table || [];
-  const matchesList = data
-    ? [...data.matches.live, ...data.matches.upcoming.slice(0, 12), ...data.matches.finished.slice(0, 15)]
-    : [];
+
+  const availableRounds: number[] = Array.isArray((data as any)?.availableRounds) ? (data as any).availableRounds : [];
+  const currentRound: number | null = (data as any)?.currentRound ?? null;
+
+  const matchesList = useMemo(() => {
+    if (!data) return [];
+    const combined = [...data.matches.live, ...data.matches.upcoming, ...data.matches.finished];
+    const getRoundNum = (m: any): number | null => {
+      if (typeof m.roundNumber === "number" && m.roundNumber > 0) return m.roundNumber;
+      if (m.round) {
+        const n = parseInt(String(m.round).replace(/\D+/g, ""), 10);
+        if (Number.isFinite(n) && n > 0) return n;
+      }
+      return null;
+    };
+
+    let base = combined;
+    if (roundFilter === "today_live") {
+      const today = cairoDateOffset(0);
+      const todayOrLive = combined.filter(
+        (m) => m.state === "live" || (m.kickoff && String(m.kickoff).slice(0, 10) === today)
+      );
+      if (todayOrLive.length > 0) {
+        base = todayOrLive;
+      } else if (currentRound) {
+        base = combined.filter((m) => getRoundNum(m) === currentRound);
+      } else {
+        base = [...data.matches.live, ...data.matches.upcoming.slice(0, 12), ...data.matches.finished.slice(0, 12)];
+      }
+    } else if (roundFilter !== "all") {
+      const target = Number(roundFilter);
+      base = combined.filter((m) => getRoundNum(m) === target);
+    }
+
+    return base.sort((a, b) => {
+      if (a.state === "live" && b.state !== "live") return -1;
+      if (b.state === "live" && a.state !== "live") return 1;
+      return String(a.kickoff || "").localeCompare(String(b.kickoff || ""));
+    });
+  }, [data, roundFilter, currentRound]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
@@ -233,16 +275,60 @@ export default function LeagueDetailScreen({ route }: Props) {
               </>
             )}
 
-            {/* TAB 3: LIVE / UPCOMING / FINISHED MATCHES */}
+            {/* TAB 3: LIVE / UPCOMING / FINISHED MATCHES + ROUND DROPDOWN */}
             {tab === "matches" && (
               <>
+                <Pressable
+                  onPress={() => setRoundPickerOpen(true)}
+                  style={{
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingHorizontal: 14,
+                    paddingVertical: 11,
+                    borderRadius: 13,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: "rgba(57,255,136,0.35)",
+                    marginBottom: 4,
+                  }}
+                >
+                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
+                    <Ionicons name="calendar-outline" size={16} color={colors.neon} />
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }}>
+                      {roundFilter === "today_live"
+                        ? `اليوم والمباشر${currentRound ? ` (الجولة ${currentRound})` : ""}`
+                        : roundFilter === "all"
+                          ? "كل الجولات المتاحة"
+                          : `الجولة ${roundFilter}`}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-down" size={17} color={colors.neon} />
+                </Pressable>
+
                 {matchesList.length ? (
                   matchesList.map((f) => {
                     const isLive = f.state === "live";
                     const isFinished = f.state === "finished";
                     return (
-                      <View
+                      <Pressable
                         key={f.id}
+                        onPress={() =>
+                          navigation.navigate("MatchDetail", {
+                            id: f.id,
+                            homeName: f.homeName,
+                            awayName: f.awayName,
+                            leagueName: title,
+                            homeLogo: f.homeLogo,
+                            awayLogo: f.awayLogo,
+                            homeGoals: f.homeScore,
+                            awayGoals: f.awayScore,
+                            state: f.state,
+                            clockLabel: f.clockLabel,
+                            kickoff: f.kickoff,
+                            venue: (f as any).venue ?? null,
+                          })
+                        }
                         style={{
                           padding: 13,
                           borderRadius: 15,
@@ -261,7 +347,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                             {isLive ? `${f.clockLabel || ""} مباشر` : isFinished ? "انتهت" : "قادمة"}
                           </Text>
                         </View>
-                        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
                             {f.homeLogo?.startsWith("http") && <Image source={{ uri: f.homeLogo }} style={{ width: 30, height: 30, resizeMode: "contain" }} />}
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>
@@ -270,7 +356,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                           </View>
                           <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.4)" }}>
                             <Text style={{ color: isLive ? colors.neon : colors.ink, fontFamily: fonts.display, fontSize: 20 }}>
-                              {isLive || isFinished ? `${f.homeScore ?? 0} : ${f.awayScore ?? 0}` : "VS"}
+                              {isLive || isFinished ? `${f.homeScore ?? 0} - ${f.awayScore ?? 0}` : "VS"}
                             </Text>
                           </View>
                           <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
@@ -280,7 +366,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                             </Text>
                           </View>
                         </View>
-                      </View>
+                      </Pressable>
                     );
                   })
                 ) : (
@@ -288,6 +374,48 @@ export default function LeagueDetailScreen({ route }: Props) {
                     لا توجد مباريات متاحة حالياً في هذا الدوري.
                   </Text>
                 )}
+
+                <Modal visible={roundPickerOpen} transparent animationType="slide" onRequestClose={() => setRoundPickerOpen(false)}>
+                  <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
+                    <View style={{ backgroundColor: colors.pitchSoft, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: "65%", gap: 10 }}>
+                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>اختر الجولة</Text>
+                        <Pressable onPress={() => setRoundPickerOpen(false)}>
+                          <Ionicons name="close" size={24} color={colors.muted} />
+                        </Pressable>
+                      </View>
+                      <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 20 }}>
+                        {[
+                          { val: "today_live", label: `اليوم والمباشر${currentRound ? ` (الجولة ${currentRound})` : ""}` },
+                          { val: "all", label: "كل الجولات المتاحة" },
+                          ...[...availableRounds].reverse().map((r) => ({
+                            val: String(r),
+                            label: `الجولة ${r}${currentRound === r ? " · الحالية" : ""}`,
+                          })),
+                        ].map((opt) => (
+                          <Pressable
+                            key={opt.val}
+                            onPress={() => {
+                              setRoundFilter(opt.val);
+                              setRoundPickerOpen(false);
+                            }}
+                            style={{
+                              padding: 13,
+                              borderRadius: 12,
+                              backgroundColor: roundFilter === opt.val ? "rgba(57,255,136,0.16)" : colors.card,
+                              borderWidth: 1,
+                              borderColor: roundFilter === opt.val ? colors.neon : colors.cardBorder,
+                            }}
+                          >
+                            <Text style={{ color: roundFilter === opt.val ? colors.neon : colors.ink, fontFamily: fonts.bold, fontSize: 14, textAlign: "right" }}>
+                              {opt.label}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  </View>
+                </Modal>
               </>
             )}
 
