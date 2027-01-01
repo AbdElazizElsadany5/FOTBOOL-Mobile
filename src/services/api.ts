@@ -606,9 +606,9 @@ export const FANTASY_LEAGUE_LOGOS: Record<string, string> = {
   saudi: "https://thumb.wikimedia.org/wikipedia/en/thumb/7/75/Roshn_Saudi_League_Logo.svg/330px-Roshn_Saudi_League_Logo.svg.png",
   turkey: "https://thumb.wikimedia.org/wikipedia/en/thumb/0/0f/Turkish_S%C3%BCper_Lig_logo_%282024%29.svg/330px-Turkish_S%C3%BCper_Lig_logo_%282024%29.svg.png",
   mls: "https://thumb.wikimedia.org/wikipedia/en/thumb/c/c7/Major_League_Soccer_logo.svg/330px-Major_League_Soccer_logo.svg.png",
-  belgium: "https://a.espncdn.com/i/leaguelogos/soccer/500/117.png",
+  belgium: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Jupiler_Pro_League_logo.svg/330px-Jupiler_Pro_League_logo.svg.png",
   "caf-cl": "https://upload.wikimedia.org/wikipedia/en/d/d5/CAF_Champions_League.png",
-  "caf-cc": "https://a.espncdn.com/i/leaguelogos/soccer/500/2293.png",
+  "caf-cc": "https://upload.wikimedia.org/wikipedia/en/5/50/CAF-Confederation-Cup.png",
 };
 
 export type FantasyTopSquadPlayer = {
@@ -701,6 +701,11 @@ export const mobileFantasyApi = {
     ),
   getPlayerPhoto: (name: string) =>
     rawFetch<{ photo: string | null }>(`/api/player-photo?name=${encodeURIComponent(name)}&v=2`),
+  getPlayerPhotosBatch: (names: string[]) =>
+    rawFetch<{ photos: Record<string, string | null> }>("/api/player-photo", {
+      method: "POST",
+      body: JSON.stringify({ names }),
+    }),
   getPool: (competitionId: string) =>
     rawFetch<FantasyPoolResponse>(`/api/fantasy/pool?competition=${encodeURIComponent(competitionId)}`),
   getGoalPoints: (competitionId: string) =>
