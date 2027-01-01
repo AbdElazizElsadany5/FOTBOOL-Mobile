@@ -12,7 +12,6 @@ import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { mobileMatchesApi, resolveLeagueIdFromName } from "@/services/api";
-import { isLiveMatchPinned, pinLiveMatch, unpinLiveMatch } from "@/services/liveScoreNotification";
 import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "MatchDetail">;
@@ -145,11 +144,6 @@ export default function MatchDetailScreen({ route }: Props) {
   const [tab, setTab] = useState<TabKey>("events");
   const [homeLogoErr, setHomeLogoErr] = useState(false);
   const [awayLogoErr, setAwayLogoErr] = useState(false);
-  const [pinnedLive, setPinnedLive] = useState(false);
-
-  useEffect(() => {
-    void isLiveMatchPinned(id).then(setPinnedLive);
-  }, [id]);
 
   const loadDetail = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -392,14 +386,22 @@ export default function MatchDetailScreen({ route }: Props) {
               })()}
               <View
                 style={{
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  gap: 6,
                   paddingHorizontal: 12,
                   paddingVertical: 4,
                   borderRadius: radius.pill,
-                  backgroundColor: isLive ? "rgba(239,68,68,0.2)" : "rgba(57,255,136,0.12)",
+                  backgroundColor: isLive ? "rgba(239,68,68,0.18)" : "rgba(57,255,136,0.12)",
                 }}
               >
+                <Ionicons
+                  name={isLive ? "radio" : state === "finished" ? "checkmark-circle-outline" : "time-outline"}
+                  size={13}
+                  color={isLive ? "#ff7b7b" : colors.neon}
+                />
                 <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 11.5 }}>
-                  {isLive ? `● مباشر الآن ${initClock ? `${initClock}'` : ""}` : state === "finished" ? "انتهت المباراة" : "مباراة قادمة"}
+                  {isLive ? `مباشر الآن ${initClock ? `${initClock}'` : ""}` : state === "finished" ? "انتهت المباراة" : "مباراة قادمة"}
                 </Text>
               </View>
             </View>
@@ -473,40 +475,6 @@ export default function MatchDetailScreen({ route }: Props) {
                 </View>
               )}
             </View>
-
-            {/* Pin Persistent Ongoing Live Score Notification Toggle */}
-            {isLive && (
-              <Pressable
-                onPress={async () => {
-                  if (pinnedLive) {
-                    await unpinLiveMatch(id);
-                    setPinnedLive(false);
-                  } else {
-                    await pinLiveMatch(id);
-                    setPinnedLive(true);
-                  }
-                }}
-                style={{
-                  flexDirection: "row-reverse",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: 12,
-                  backgroundColor: pinnedLive ? "rgba(57,255,136,0.16)" : "rgba(255,255,255,0.06)",
-                  borderWidth: 1,
-                  borderColor: pinnedLive ? colors.neon : "rgba(255,255,255,0.14)",
-                }}
-              >
-                <Ionicons name={pinnedLive ? "pin" : "pin-outline"} size={16} color={pinnedLive ? colors.neon : colors.ink} />
-                <Text style={{ color: pinnedLive ? colors.neon : colors.ink, fontFamily: fonts.extra, fontSize: 12 }}>
-                  {pinnedLive
-                    ? "مثبّت في شريط الإشعارات (يتحدث تلقائياً حتى النهاية) ✓"
-                    : "تثبيت النتيجة المباشرة في شريط الإشعارات (لا يُمسح)"}
-                </Text>
-              </Pressable>
-            )}
           </LinearGradient>
 
           {/* Tabs */}

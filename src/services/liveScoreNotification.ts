@@ -120,13 +120,37 @@ async function fetchGoalScorerDetails(
   return null;
 }
 
+async function loadAllFavoriteClubNames(): Promise<string[]> {
+  const out = new Set<string>();
+  try {
+    const legacy = await loadLocalFavoriteTeams();
+    legacy.forEach((t) => { if (t) out.add(t); });
+  } catch {}
+  try {
+    const allKeys = await AsyncStorage.getAllKeys();
+    const prefKeys = allKeys.filter((k) => k.startsWith("@fotbool_profile_prefs_v2:"));
+    for (const k of prefKeys) {
+      const raw = await AsyncStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.favoriteClubs)) {
+        parsed.favoriteClubs.forEach((c: any) => {
+          if (c?.name) out.add(String(c.name));
+        });
+      }
+    }
+  } catch {}
+  return [...out];
+}
+
 /**
- * Syncs persistent un-dismissible live match scoreboard notifications (`sticky: true`, `autoDismiss: false`)
- * for every live match of user's favorite clubs + any manually pinned live match:
- * - Updates minute & score in-place on the SAME ongoing notification (cannot be swiped away until full-time).
+ * Automatically pins persistent un-dismissible live match scoreboard notifications (`sticky: true`, `autoDismiss: false`)
+ * with ZERO manual user action required:
+ * - Auto-pins every live match of user's favorite clubs (or top Tier-1 live match if none chosen).
+ * - Updates minute & score in-place silently; cannot be swiped away until the match ends.
  * - Whenever a goal is scored, updates the pinned scoreboard AND fires a SEPARATE loud goal notification with
  *   scorer name, minute, team & assist.
- * - As soon as the match finishes, automatically dismisses the sticky notification & fires Full-Time alert.
+ * - Automatically removes the sticky notification once the match finishes.
  */
 export async function syncPinnedLiveNotifications(): Promise<void> {
   if (Platform.OS === "web") return;
@@ -135,7 +159,7 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
     const origin = getServerOrigin();
     const [pinnedIds, favTeams, scoresRaw, activeStickyRaw] = await Promise.all([
       getPinnedLiveMatchIds(),
-      loadLocalFavoriteTeams(),
+      loadAllFavoriteClubNames(),
       AsyncStorage.getItem(LAST_SCORES_KEY).catch(() => null),
       AsyncStorage.getItem(ACTIVE_STICKY_IDS_KEY).catch(() => null),
     ]);
@@ -143,13 +167,20 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
     const prevScores: Record<string, { h: number; a: number; state: string }> = scoresRaw ? JSON.parse(scoresRaw) : {};
     const activeSticky = new Set<string>(activeStickyRaw ? JSON.parse(activeStickyRaw) : []);
 
-    if (pinnedIds.length === 0 && favTeams.length === 0 && activeSticky.size === 0) return;
-
     const today = cairoDateOffset(0);
     const res = await fetch(`${origin}/api/matches?date=${today}`, { headers: { Accept: "application/json" } });
     if (!res.ok) return;
     const json = await res.json();
     const matches: UnifiedMatch[] = Array.isArray(json?.matches) ? json.matches : [];
+
+    // Identify target matches automatically: favorite clubs first; if user has no favorite clubs playing live, auto-pin top Tier-1 live match
+    const favLiveMatches = matches.filter(
+      (m) => m.state === "live" && favTeams.some((f) => teamMatchesFav(m.home.name, f) || teamMatchesFav(m.away.name, f))
+    );
+    const fallbackAutoLiveId =
+      favLiveMatches.length === 0 && favTeams.length === 0
+        ? matches.find((m) => m.state === "live" && (m.league?.tier ?? 4) === 1)?.id || null
+        : null;
 
     const nextActiveSticky = new Set<string>();
     const matchById = new Map<string, UnifiedMatch>();
@@ -158,7 +189,8 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
     for (const m of matches) {
       const isPinned = pinnedIds.includes(m.id);
       const isFav = favTeams.some((f) => teamMatchesFav(m.home.name, f) || teamMatchesFav(m.away.name, f));
-      if (!isPinned && !isFav && !activeSticky.has(m.id)) continue;
+      const isAutoFeatured = fallbackAutoLiveId === m.id;
+      if (!isPinned && !isFav && !isAutoFeatured && !activeSticky.has(m.id)) continue;
 
       const h = m.goals?.home ?? 0;
       const a = m.goals?.away ?? 0;
@@ -176,12 +208,12 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
                 ? `${m.elapsed}'`
                 : "مباشر";
 
-        // 1) Update persistent UN-DISMISSIBLE ongoing scoreboard notification in-place (silent channel!)
+        // 1) Update persistent UN-DISMISSIBLE ongoing scoreboard notification in-place (clean minimal icon, silent channel!)
         await Notifications.scheduleNotificationAsync({
           identifier: notifId,
           content: {
-            title: `🔴 ${minuteStr} | ${m.home.name} ${h} - ${a} ${m.away.name}`,
-            body: `${m.league?.name || "FOTBOOL"} · بث مباشر مستمر (يختفي تلقائياً عند نهاية المباراة)`,
+            title: `⚽ ${m.home.name} ${h} - ${a} ${m.away.name}  (${minuteStr})`,
+            body: `${m.league?.name || "FOTBOOL"} · مباشر الآن`,
             sticky: true,
             autoDismiss: false,
             sound: false,
@@ -207,8 +239,8 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
           const minLabel = gInfo?.minute || m.clockLabel || (m.elapsed != null ? String(m.elapsed) : "");
           const scoringTeam = gInfo?.team || scoringTeamFallback;
           const goalTitle = gInfo?.scorer
-            ? `⚽ جوووول! ${gInfo.scorer}${minLabel ? ` (${minLabel}')` : ""} · ${scoringTeam}`
-            : `⚽ جوووول لصالح ${scoringTeam}!${minLabel ? ` (${minLabel}')` : ""}`;
+            ? `⚽ هدف! ${gInfo.scorer}${minLabel ? ` (${minLabel}')` : ""} — ${scoringTeam}`
+            : `⚽ هدف لصالح ${scoringTeam}!${minLabel ? ` (${minLabel}')` : ""}`;
           const goalBody = `${m.home.name} ${h} - ${a} ${m.away.name}${gInfo?.assist ? ` · أسيست: ${gInfo.assist}` : ""} · ${m.league?.name || "FOTBOOL"}`;
 
           await Notifications.scheduleNotificationAsync({
@@ -238,7 +270,7 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
         await Notifications.dismissNotificationAsync(notifId).catch(() => {});
         await Notifications.scheduleNotificationAsync({
           content: {
-            title: `🏁 انتهت المباراة: ${m.home.name} ${h} - ${a} ${m.away.name}`,
+            title: `🏆 انتهت المباراة: ${m.home.name} ${h} - ${a} ${m.away.name}`,
             body: `${m.league?.name || "FOTBOOL"} — اضغط لعرض الإحصائيات والملخص الكامل.`,
             sound: "default",
             priority: Notifications.AndroidNotificationPriority.HIGH,
