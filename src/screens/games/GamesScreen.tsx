@@ -135,7 +135,7 @@ export default function GamesScreen() {
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 14 }}>السؤال التالي ←</Text>
+                <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 14 }}>السؤال التالي ←</Text>
               </Pressable>
             )}
           </GlassCard>

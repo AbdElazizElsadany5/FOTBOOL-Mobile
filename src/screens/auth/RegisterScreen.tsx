@@ -47,7 +47,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
           {error ? (
             <View style={{ padding: 12, borderRadius: 12, backgroundColor: "rgba(239,68,68,0.14)", borderWidth: 1, borderColor: "rgba(239,68,68,0.4)", marginBottom: 16 }}>
-              <Text style={{ color: "#fca5a5", fontFamily: fonts.semi, fontSize: 13, textAlign: "right" }}>{error}</Text>
+              <Text style={{ color: colors.danger, fontFamily: fonts.semi, fontSize: 13, textAlign: "right" }}>{error}</Text>
             </View>
           ) : null}
 

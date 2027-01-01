@@ -229,7 +229,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                           paddingVertical: 10,
                           paddingHorizontal: 12,
                           borderTopWidth: 1,
-                          borderTopColor: "rgba(255,255,255,0.05)",
+                          borderTopColor: colors.divider,
                         }}
                       >
                         <Text style={{ width: 26, color: r.rank <= 4 ? colors.neon : colors.muted, fontFamily: fonts.extra, fontSize: 12, textAlign: "center" }}>
@@ -242,7 +242,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                           </Text>
                         </View>
                         <Text style={{ width: 30, color: colors.muted, fontFamily: fonts.medium, fontSize: 12, textAlign: "center" }}>{r.played}</Text>
-                        <Text style={{ width: 34, color: r.diff > 0 ? colors.neon : r.diff < 0 ? "#ff8585" : colors.muted, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }}>
+                        <Text style={{ width: 34, color: r.diff > 0 ? colors.neon : r.diff < 0 ? colors.danger : colors.muted, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }}>
                           {r.diff > 0 ? `+${r.diff}` : r.diff}
                         </Text>
                         <Text style={{ width: 38, color: colors.gold, fontFamily: fonts.extra, fontSize: 13, textAlign: "center" }}>{r.points}</Text>
@@ -373,7 +373,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                             {f.round ? `${f.round} · ` : ""}
                             {f.kickoff ? new Date(f.kickoff).toLocaleDateString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}
                           </Text>
-                          <Text style={{ color: isLive ? "#ff7b7b" : isFinished ? colors.neon : colors.gold, fontFamily: fonts.bold, fontSize: 11 }}>
+                          <Text style={{ color: isLive ? colors.danger : isFinished ? colors.neon : colors.gold, fontFamily: fonts.bold, fontSize: 11 }}>
                             {isLive ? `${f.clockLabel || ""} مباشر` : isFinished ? "انتهت" : "قادمة"}
                           </Text>
                         </View>
@@ -384,8 +384,8 @@ export default function LeagueDetailScreen({ route }: Props) {
                               {f.homeName}
                             </Text>
                           </View>
-                          <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.4)" }}>
-                            <Text style={{ color: isLive ? colors.neon : colors.ink, fontFamily: fonts.display, fontSize: 20 }}>
+                          <View style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.scoreBox }}>
+                            <Text style={{ color: isLive ? colors.danger : colors.ink, fontFamily: fonts.display, fontSize: 20 }}>
                               {isLive || isFinished ? `${f.homeScore ?? 0} - ${f.awayScore ?? 0}` : "VS"}
                             </Text>
                           </View>

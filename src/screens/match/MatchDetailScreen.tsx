@@ -350,12 +350,12 @@ export default function MatchDetailScreen({ route }: Props) {
         >
           {/* Broadcast Scoreboard Card */}
           <LinearGradient
-            colors={["rgba(18, 34, 24, 0.96)", "rgba(8, 14, 10, 0.98)"]}
+            colors={[colors.heroStart, colors.heroEnd]}
             style={{
               borderRadius: 22,
               padding: 20,
               borderWidth: 1,
-              borderColor: isLive ? "rgba(239,68,68,0.45)" : "rgba(57,255,136,0.28)",
+              borderColor: isLive ? "rgba(220,38,38,0.45)" : colors.glassBorder,
               gap: 14,
             }}
           >
@@ -373,9 +373,9 @@ export default function MatchDetailScreen({ route }: Props) {
                       paddingHorizontal: 13,
                       paddingVertical: 5,
                       borderRadius: radius.pill,
-                      backgroundColor: "rgba(57,255,136,0.12)",
+                      backgroundColor: colors.scoreBox,
                       borderWidth: 1,
-                      borderColor: "rgba(57,255,136,0.32)",
+                      borderColor: colors.glassBorder,
                     }}
                   >
                     <Ionicons name="trophy-outline" size={13} color={colors.neon} />
@@ -392,15 +392,15 @@ export default function MatchDetailScreen({ route }: Props) {
                   paddingHorizontal: 12,
                   paddingVertical: 4,
                   borderRadius: radius.pill,
-                  backgroundColor: isLive ? "rgba(239,68,68,0.18)" : "rgba(57,255,136,0.12)",
+                  backgroundColor: isLive ? colors.dangerSoft : colors.scoreBox,
                 }}
               >
                 <Ionicons
                   name={isLive ? "radio" : state === "finished" ? "checkmark-circle-outline" : "time-outline"}
                   size={13}
-                  color={isLive ? "#ff7b7b" : colors.neon}
+                  color={isLive ? colors.danger : colors.neon}
                 />
-                <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 11.5 }}>
+                <Text style={{ color: isLive ? colors.danger : colors.neon, fontFamily: fonts.extra, fontSize: 11.5 }}>
                   {isLive ? `مباشر الآن ${initClock ? `${initClock}'` : ""}` : state === "finished" ? "انتهت المباراة" : "مباراة قادمة"}
                 </Text>
               </View>
@@ -430,14 +430,14 @@ export default function MatchDetailScreen({ route }: Props) {
                   paddingHorizontal: 16,
                   paddingVertical: 10,
                   borderRadius: 16,
-                  backgroundColor: "rgba(0,0,0,0.5)",
+                  backgroundColor: colors.scoreBox,
                   borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.1)",
+                  borderColor: colors.cardBorder,
                   minWidth: 92,
                   alignItems: "center",
                 }}
               >
-                <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.display, fontSize: 28 }}>
+                <Text style={{ color: isLive ? colors.danger : colors.neon, fontFamily: fonts.display, fontSize: 28 }}>
                   {homeGoals !== null && awayGoals !== null ? `${homeGoals} - ${awayGoals}` : "VS"}
                 </Text>
               </View>
@@ -461,7 +461,7 @@ export default function MatchDetailScreen({ route }: Props) {
             </View>
 
             {/* Kickoff & Venue */}
-            <View style={{ flexDirection: "row-reverse", justifyContent: "center", flexWrap: "wrap", gap: 12, paddingTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "center", flexWrap: "wrap", gap: 12, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider }}>
               {kickoffLabel && (
                 <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5 }}>
                   <Ionicons name="time-outline" size={14} color={colors.muted} />
@@ -533,7 +533,7 @@ export default function MatchDetailScreen({ route }: Props) {
                       alignItems: "center",
                       paddingVertical: 10,
                       borderBottomWidth: idx < events.length - 1 ? 1 : 0,
-                      borderBottomColor: "rgba(255,255,255,0.06)",
+                      borderBottomColor: colors.divider,
                       gap: 10,
                     }}
                   >
@@ -730,7 +730,7 @@ export default function MatchDetailScreen({ route }: Props) {
                                   paddingHorizontal: 10,
                                   paddingVertical: 7,
                                   borderRadius: 10,
-                                  backgroundColor: "rgba(255,255,255,0.05)",
+                                  backgroundColor: colors.surface,
                                   borderWidth: 1,
                                   borderColor: colors.cardBorder,
                                 }}
@@ -775,7 +775,7 @@ export default function MatchDetailScreen({ route }: Props) {
                       alignItems: "center",
                       paddingVertical: 9,
                       borderBottomWidth: i < stats.length - 1 ? 1 : 0,
-                      borderBottomColor: "rgba(255,255,255,0.06)",
+                      borderBottomColor: colors.divider,
                     }}
                   >
                     <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 13, minWidth: 42 }}>{String(s.home ?? "—")}</Text>

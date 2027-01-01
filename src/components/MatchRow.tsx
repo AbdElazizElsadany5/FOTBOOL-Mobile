@@ -20,7 +20,7 @@ export default function MatchRow({ match, onPress }: { match: Match; onPress?: (
         borderRadius: radius.md,
         borderWidth: 1,
         borderColor: live ? "rgba(57,255,136,0.35)" : colors.cardBorder,
-        backgroundColor: pressed ? "rgba(255,255,255,0.05)" : colors.card,
+        backgroundColor: pressed ? colors.surface : colors.card,
       })}
     >
       <View style={{ flex: 1, alignItems: "center", gap: 6 }}>

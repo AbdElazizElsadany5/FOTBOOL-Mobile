@@ -16,8 +16,8 @@ export default function StatBar({ label, home, away, isPercent }: { label: strin
         <Text style={{ color: !homeLeads ? colors.neon : colors.ink, fontFamily: fonts.display, fontSize: 22 }}>{fmt(away)}</Text>
       </View>
       <View style={{ flexDirection: "row", height: 5, borderRadius: 3, overflow: "hidden", gap: 3 }}>
-        <View style={{ flex: homeShare, backgroundColor: homeLeads ? colors.neon : "rgba(243,246,243,0.25)", borderRadius: 3 }} />
-        <View style={{ flex: 100 - homeShare, backgroundColor: !homeLeads ? colors.neon : "rgba(243,246,243,0.25)", borderRadius: 3 }} />
+        <View style={{ flex: homeShare, backgroundColor: homeLeads ? colors.neon : colors.surfaceStrong, borderRadius: 3 }} />
+        <View style={{ flex: 100 - homeShare, backgroundColor: !homeLeads ? colors.neon : colors.surfaceStrong, borderRadius: 3 }} />
       </View>
     </View>
   );

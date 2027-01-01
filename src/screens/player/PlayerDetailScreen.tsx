@@ -57,12 +57,12 @@ export default function PlayerDetailScreen({ route }: Props) {
         <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 64, gap: 16 }} showsVerticalScrollIndicator={false}>
           {/* Hero */}
           <LinearGradient
-            colors={["rgba(18, 34, 24, 0.96)", "rgba(8, 14, 10, 0.98)"]}
+            colors={[colors.heroStart, colors.heroEnd]}
             style={{
               borderRadius: 22,
               padding: 20,
               borderWidth: 1,
-              borderColor: "rgba(57,255,136,0.28)",
+              borderColor: colors.glassBorder,
               alignItems: "center",
               gap: 10,
             }}
@@ -88,17 +88,17 @@ export default function PlayerDetailScreen({ route }: Props) {
             {/* Bio Pills */}
             <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 4 }}>
               {career?.countries?.length ? (
-                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.06)" }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surface }}>
                   <Text style={{ color: colors.ink, fontFamily: fonts.medium, fontSize: 11 }}>{career.countries.join(" · ")}</Text>
                 </View>
               ) : null}
               {career?.birth ? (
-                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.06)" }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surface }}>
                   <Text style={{ color: colors.ink, fontFamily: fonts.medium, fontSize: 11 }}>الميلاد: {career.birth}</Text>
                 </View>
               ) : null}
               {career?.heightCm ? (
-                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.06)" }}>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surface }}>
                   <Text style={{ color: colors.ink, fontFamily: fonts.medium, fontSize: 11 }}>{career.heightCm} سم</Text>
                 </View>
               ) : null}
@@ -218,14 +218,14 @@ export default function PlayerDetailScreen({ route }: Props) {
             <View>
               <SectionHeader title={`سجل المواسم الكامل (${seasons.length})`} />
               <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, overflow: "hidden" }}>
-                <View style={{ flexDirection: "row-reverse", padding: 11, backgroundColor: "rgba(255,255,255,0.05)" }}>
+                <View style={{ flexDirection: "row-reverse", padding: 11, backgroundColor: colors.surface }}>
                   <Text style={{ flex: 1, color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>الموسم</Text>
                   <Text style={{ flex: 2, color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>النادي</Text>
                   <Text style={{ width: 52, color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "center" }}>مباريات</Text>
                   <Text style={{ width: 52, color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "center" }}>أهداف</Text>
                 </View>
                 {seasons.slice(0, 25).map((r: any, i: number) => (
-                  <View key={i} style={{ flexDirection: "row-reverse", padding: 11, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.06)", alignItems: "center" }}>
+                  <View key={i} style={{ flexDirection: "row-reverse", padding: 11, borderTopWidth: 1, borderTopColor: colors.divider, alignItems: "center" }}>
                     <Text style={{ flex: 1, color: colors.goldSoft, fontFamily: fonts.bold, fontSize: 11.5, textAlign: "right" }}>{r.season}</Text>
                     <Text numberOfLines={1} style={{ flex: 2, color: colors.ink, fontFamily: fonts.medium, fontSize: 12, textAlign: "right" }}>{r.club}</Text>
                     <Text style={{ width: 52, color: colors.ink, fontFamily: fonts.bold, fontSize: 13, textAlign: "center" }}>{r.appearances ?? "—"}</Text>

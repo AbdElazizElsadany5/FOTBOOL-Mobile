@@ -18,7 +18,10 @@ export default function ParallaxHero({ scrollY, height, tint = colors.neon, chil
 
   return (
     <Animated.View style={[{ height, overflow: "hidden" }, style]}>
-      <LinearGradient colors={[tint + "55", "rgba(5,7,10,0.2)", colors.pitch]} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      <LinearGradient
+        colors={[tint + "44", colors.isLight ? "rgba(243,247,244,0.25)" : "rgba(5,7,10,0.2)", colors.pitch]}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+      />
       <View style={{ flex: 1 }}>{children}</View>
     </Animated.View>
   );

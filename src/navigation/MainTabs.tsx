@@ -29,11 +29,22 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: 10, bottom: Math.max(insets.bottom, 8) }}>
-      <View style={{ borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: colors.glassBorder }}>
+      <View
+        style={{
+          borderRadius: 26,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: colors.glassBorder,
+          shadowColor: "#000",
+          shadowOpacity: colors.isLight ? 0.12 : 0.35,
+          shadowRadius: 12,
+          elevation: colors.isLight ? 6 : 8,
+        }}
+      >
         <BlurView
           intensity={44}
-          tint="dark"
-          style={{ flexDirection: "row-reverse", paddingVertical: 6, paddingHorizontal: 4, backgroundColor: "rgba(9,14,11,0.92)" }}
+          tint={colors.blurTint}
+          style={{ flexDirection: "row-reverse", paddingVertical: 6, paddingHorizontal: 4, backgroundColor: colors.tabBarBg }}
         >
           {state.routes.map((route, i) => {
             const focused = state.index === i;

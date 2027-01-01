@@ -83,11 +83,17 @@ export default function LiveNotificationBanner({ onOpenNotifications }: { onOpen
         flexDirection: "row-reverse",
         alignItems: "center",
         gap: 10,
-        backgroundColor: isSecurity ? "rgba(38, 12, 14, 0.96)" : "rgba(10, 22, 15, 0.96)",
+        backgroundColor: isSecurity
+          ? colors.isLight
+            ? "#FEF2F2"
+            : "rgba(38, 12, 14, 0.96)"
+          : colors.isLight
+            ? "#FFFFFF"
+            : "rgba(10, 22, 15, 0.96)",
         borderWidth: 1.5,
-        borderColor: isSecurity ? "rgba(239, 68, 68, 0.65)" : "rgba(57, 255, 136, 0.5)",
+        borderColor: isSecurity ? "rgba(220, 38, 38, 0.55)" : colors.glassBorder,
         shadowColor: "#000",
-        shadowOpacity: 0.45,
+        shadowOpacity: colors.isLight ? 0.16 : 0.45,
         shadowRadius: 12,
         elevation: 10,
       }}
@@ -95,7 +101,7 @@ export default function LiveNotificationBanner({ onOpenNotifications }: { onOpen
       <Ionicons
         name={isSecurity ? "shield-half" : "notifications"}
         size={22}
-        color={isSecurity ? "#ff6b6b" : colors.neon}
+        color={isSecurity ? colors.danger : colors.neon}
       />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>

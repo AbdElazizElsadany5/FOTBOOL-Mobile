@@ -53,11 +53,11 @@ export default function NewsDetailScreen({ route }: Props) {
           </GlassCard>
 
           <View style={{ padding: 16, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, gap: 14 }}>
-            <Text style={{ color: "rgba(243,246,243,0.92)", fontFamily: fonts.regular, fontSize: 15, lineHeight: 28, textAlign: "right" }}>
+            <Text style={{ color: colors.ink, fontFamily: fonts.regular, fontSize: 15, lineHeight: 28, textAlign: "right" }}>
               {summary}
             </Text>
 
-            <View style={{ flexDirection: "row-reverse", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.06)" }}>
+            <View style={{ flexDirection: "row-reverse", gap: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
               <Pressable
                 onPress={() => toggleBookmark(params.id)}
                 style={{
@@ -68,7 +68,7 @@ export default function NewsDetailScreen({ route }: Props) {
                   gap: 6,
                   paddingVertical: 10,
                   borderRadius: 12,
-                  backgroundColor: bookmarked ? "rgba(57,255,136,0.16)" : "rgba(255,255,255,0.06)",
+                  backgroundColor: bookmarked ? colors.scoreBox : colors.surface,
                 }}
               >
                 <Ionicons name={bookmarked ? "bookmark" : "bookmark-outline"} size={16} color={bookmarked ? colors.neon : colors.ink} />
@@ -87,7 +87,7 @@ export default function NewsDetailScreen({ route }: Props) {
                   gap: 6,
                   paddingVertical: 10,
                   borderRadius: 12,
-                  backgroundColor: "rgba(255,255,255,0.06)",
+                  backgroundColor: colors.surface,
                 }}
               >
                 <Ionicons name="share-social-outline" size={16} color={colors.ink} />

@@ -52,7 +52,7 @@ export default function SmartCrest({
           width: size,
           height: size,
           borderRadius: circle ? size / 2 : 6,
-          backgroundColor: circle ? "rgba(255,255,255,0.06)" : "transparent",
+          backgroundColor: circle ? colors.surface : "transparent",
         }}
         resizeMode="contain"
       />

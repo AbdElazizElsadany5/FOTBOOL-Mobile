@@ -320,7 +320,7 @@ export default function PlayersScreen() {
                       )}
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                          <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: "rgba(255,255,255,0.07)" }}>
+                          <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surface }}>
                             <Text style={{ color: posColor, fontFamily: fonts.extra, fontSize: 10 }}>{POS_LABELS[p.position]}</Text>
                           </View>
                           <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11 }} numberOfLines={1}>
@@ -372,11 +372,11 @@ export default function PlayersScreen() {
                       {p.arabicName && (
                         <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>{p.name}</Text>
                       )}
-                      <Text style={{ color: "#B8CDC0", fontFamily: fonts.medium, fontSize: 11, textAlign: "right", marginTop: 2 }}>
+                      <Text style={{ color: colors.inkSoft, fontFamily: fonts.medium, fontSize: 11, textAlign: "right", marginTop: 2 }}>
                         {p.countries.join(" · ") || "عالمي"}
                       </Text>
                     </View>
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: p.hasCareer ? "rgba(57,255,136,0.14)" : "rgba(255,255,255,0.06)" }}>
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: p.hasCareer ? colors.scoreBox : colors.surface }}>
                       <Text style={{ color: p.hasCareer ? colors.neon : colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>
                         {p.hasCareer ? "سجل كامل" : "ملف"}
                       </Text>
@@ -413,8 +413,8 @@ export default function PlayersScreen() {
 
         {/* Player Stats Modal */}
         <Modal visible={Boolean(selected)} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
-          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
-            <View style={{ backgroundColor: "#0B130E", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "82%", borderTopWidth: 1, borderColor: "rgba(57,255,136,0.3)" }}>
+          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end" }}>
+            <View style={{ backgroundColor: colors.modalBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "82%", borderTopWidth: 1, borderColor: colors.glassBorder }}>
               {selected && (
                 <ScrollView showsVerticalScrollIndicator={false}>
                   <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
@@ -442,7 +442,7 @@ export default function PlayersScreen() {
                       { k: "أسيست", v: liveDetails?.stats?.assists ?? selected.assists ?? "—", c: colors.ink },
                       { k: "مباريات", v: liveDetails?.stats?.matches ?? (selected as any).matches ?? "—", c: colors.ink },
                     ].map((x) => (
-                      <View key={x.k} style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center" }}>
+                      <View key={x.k} style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                         <Text style={{ color: x.c, fontFamily: fonts.extra, fontSize: 17 }}>{String(x.v)}</Text>
                         <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10 }}>{x.k}</Text>
                       </View>
@@ -450,11 +450,11 @@ export default function PlayersScreen() {
                   </View>
 
                   {liveDetails?.bio && (
-                    <View style={{ padding: 12, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.04)", marginBottom: 14 }}>
+                    <View style={{ padding: 12, borderRadius: 12, backgroundColor: colors.surface, marginBottom: 14 }}>
                       <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12, textAlign: "right", marginBottom: 4 }}>
                         نبذة عن اللاعب
                       </Text>
-                      <Text style={{ color: "#CFDCD4", fontFamily: fonts.regular, fontSize: 12, textAlign: "right", lineHeight: 20 }}>
+                      <Text style={{ color: colors.inkSoft, fontFamily: fonts.regular, fontSize: 12, textAlign: "right", lineHeight: 20 }}>
                         {liveDetails.bio}
                       </Text>
                     </View>
@@ -473,7 +473,7 @@ export default function PlayersScreen() {
                           alignItems: "center",
                           paddingVertical: 9,
                           borderBottomWidth: 1,
-                          borderBottomColor: "rgba(255,255,255,0.06)",
+                          borderBottomColor: colors.divider,
                         }}
                       >
                         <View>

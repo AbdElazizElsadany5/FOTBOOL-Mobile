@@ -56,6 +56,8 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const user = useAppStore((s) => s.user);
   const token = useAppStore((s) => s.token);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const setThemeMode = useAppStore((s) => s.setThemeMode);
   const serverOrigin = useAppStore((s) => s.serverOrigin);
   const bookmarks = useAppStore((s) => s.bookmarks);
   const signOut = useAppStore((s) => s.signOut);
@@ -333,18 +335,18 @@ export default function ProfileScreen() {
         <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 130, gap: 16 }} showsVerticalScrollIndicator={false}>
           {/* Identity Hero */}
           <LinearGradient
-            colors={["rgba(18, 34, 24, 0.96)", "rgba(9, 14, 11, 0.98)"]}
+            colors={[colors.heroStart, colors.heroEnd]}
             style={{
               borderRadius: 22,
               padding: 20,
               borderWidth: 1,
-              borderColor: "rgba(57,255,136,0.24)",
+              borderColor: colors.glassBorder,
               alignItems: "center",
               gap: 8,
             }}
           >
             <LinearGradient colors={[colors.neon, colors.gold]} style={{ width: 88, height: 88, borderRadius: 44, alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.pitchSoft, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
                 <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 34 }}>{name.charAt(0).toUpperCase()}</Text>
               </View>
             </LinearGradient>
@@ -356,11 +358,68 @@ export default function ProfileScreen() {
                 <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }}>المستوى {level}</Text>
                 <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 13 }}>{xp} XP</Text>
               </View>
-              <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden", flexDirection: "row-reverse" }}>
+              <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceStrong, overflow: "hidden", flexDirection: "row-reverse" }}>
                 <LinearGradient colors={[colors.neon, colors.neonDim]} style={{ width: `${progress}%`, height: "100%" }} />
               </View>
             </View>
           </LinearGradient>
+
+          {/* Theme Switcher Card (Dark / Light Mode) */}
+          <GlassCard>
+            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
+                <Ionicons name={themeMode === "light" ? "sunny" : "moon"} size={20} color={themeMode === "light" ? colors.gold : colors.neon} />
+                <View>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>مظهر التطبيق</Text>
+                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                    {themeMode === "light" ? "الوضع النهاري مفعّل" : "الوضع الليلي مفعّل"}
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row-reverse",
+                  backgroundColor: colors.surface,
+                  borderRadius: radius.pill,
+                  padding: 3,
+                  borderWidth: 1,
+                  borderColor: colors.cardBorder,
+                  gap: 4,
+                }}
+              >
+                <Pressable
+                  onPress={() => setThemeMode("dark")}
+                  style={{
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 5,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: radius.pill,
+                    backgroundColor: themeMode === "dark" ? colors.neon : "transparent",
+                  }}
+                >
+                  <Ionicons name="moon" size={13} color={themeMode === "dark" ? colors.onAccent : colors.muted} />
+                  <Text style={{ color: themeMode === "dark" ? colors.onAccent : colors.muted, fontFamily: fonts.extra, fontSize: 11.5 }}>ليلي</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setThemeMode("light")}
+                  style={{
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 5,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderRadius: radius.pill,
+                    backgroundColor: themeMode === "light" ? colors.neon : "transparent",
+                  }}
+                >
+                  <Ionicons name="sunny" size={13} color={themeMode === "light" ? colors.onAccent : colors.muted} />
+                  <Text style={{ color: themeMode === "light" ? colors.onAccent : colors.muted, fontFamily: fonts.extra, fontSize: 11.5 }}>نهاري</Text>
+                </Pressable>
+              </View>
+            </View>
+          </GlassCard>
 
           {/* Multi-Select Synced Favorites */}
           <GlassCard accent="neon">

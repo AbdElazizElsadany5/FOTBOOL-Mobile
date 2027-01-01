@@ -180,7 +180,7 @@ export default function PredictionsScreen() {
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10.5 }}>صحيح</Text>
               </View>
               <View style={{ alignItems: "center", flex: 1 }}>
-                <Text style={{ color: "#F87171", fontFamily: fonts.extra, fontSize: 16 }}>{stats.wrongCount}</Text>
+                <Text style={{ color: colors.danger, fontFamily: fonts.extra, fontSize: 16 }}>{stats.wrongCount}</Text>
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10.5 }}>خاطئ</Text>
               </View>
             </View>
@@ -335,13 +335,13 @@ export default function PredictionsScreen() {
                             flex: k === "draw" ? 0.75 : 1,
                             paddingVertical: 9,
                             borderRadius: 10,
-                            backgroundColor: active ? colors.neon : "rgba(255,255,255,0.06)",
+                            backgroundColor: active ? colors.neon : colors.surface,
                             borderWidth: 1,
                             borderColor: active ? colors.neon : colors.cardBorder,
                             alignItems: "center",
                           }}
                         >
-                          <Text numberOfLines={1} style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
+                          <Text numberOfLines={1} style={{ color: active ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
                             {lbl}
                           </Text>
                         </Pressable>
@@ -360,23 +360,23 @@ export default function PredictionsScreen() {
                       </Text>
                     </Pressable>
                   ) : (
-                    <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
+                    <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Pressable onPress={() => adjust("h", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center" }}>
+                        <Pressable onPress={() => adjust("h", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra }}>-</Text>
                         </Pressable>
                         <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 16, minWidth: 20, textAlign: "center" }}>{exact.h}</Text>
-                        <Pressable onPress={() => adjust("h", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(57,255,136,0.16)", alignItems: "center", justifyContent: "center" }}>
+                        <Pressable onPress={() => adjust("h", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.scoreBox, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.neon, fontFamily: fonts.extra }}>+</Text>
                         </Pressable>
                       </View>
                       <Text style={{ color: colors.muted, fontFamily: fonts.extra }}>:</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Pressable onPress={() => adjust("a", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center" }}>
+                        <Pressable onPress={() => adjust("a", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra }}>-</Text>
                         </Pressable>
                         <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 16, minWidth: 20, textAlign: "center" }}>{exact.a}</Text>
-                        <Pressable onPress={() => adjust("a", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(241,199,102,0.16)", alignItems: "center", justifyContent: "center" }}>
+                        <Pressable onPress={() => adjust("a", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(216,178,92,0.18)", alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.gold, fontFamily: fonts.extra }}>+</Text>
                         </Pressable>
                       </View>
@@ -388,7 +388,7 @@ export default function PredictionsScreen() {
                         }}
                         style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 9, backgroundColor: colors.neon }}
                       >
-                        <Text style={{ color: colors.pitch, fontFamily: fonts.extra, fontSize: 11.5 }}>حفظ</Text>
+                        <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11.5 }}>حفظ</Text>
                       </Pressable>
                     </View>
                   )}

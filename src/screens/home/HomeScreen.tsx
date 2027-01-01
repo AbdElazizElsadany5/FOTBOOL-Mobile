@@ -68,6 +68,8 @@ export default function HomeScreen() {
   const tabsNav = useNavigation<any>();
   const user = useAppStore((s) => s.user);
   const token = useAppStore((s) => s.token);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const toggleThemeMode = useAppStore((s) => s.toggleThemeMode);
   const { width } = useFrame();
   const cardWidth = Math.min(Math.max(width - 68, 210), 255);
 
@@ -178,14 +180,20 @@ export default function HomeScreen() {
             </View>
             <View style={{ flexDirection: "row-reverse", gap: 8 }}>
               <Pressable
+                onPress={toggleThemeMode}
+                style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card }}
+              >
+                <Ionicons name={themeMode === "light" ? "moon" : "sunny"} size={19} color={themeMode === "light" ? colors.ink : colors.gold} />
+              </Pressable>
+              <Pressable
                 onPress={() => navigation.navigate("Notifications")}
-                style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: "rgba(255,255,255,0.04)" }}
+                style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card }}
               >
                 <Ionicons name="notifications-outline" size={19} color={colors.ink} />
               </Pressable>
               <Pressable
                 onPress={() => navigation.navigate("Search")}
-                style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: "rgba(255,255,255,0.04)" }}
+                style={{ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card }}
               >
                 <Ionicons name="search" size={19} color={colors.ink} />
               </Pressable>
@@ -273,9 +281,9 @@ export default function HomeScreen() {
                           style={{
                             padding: 10,
                             borderRadius: 12,
-                            backgroundColor: "rgba(255,255,255,0.035)",
+                            backgroundColor: colors.surface,
                             borderWidth: 1,
-                            borderColor: m.state === "live" ? "rgba(239,68,68,0.5)" : "rgba(255,255,255,0.08)",
+                            borderColor: m.state === "live" ? "rgba(220,38,38,0.45)" : colors.cardBorder,
                             flexDirection: "row-reverse",
                             alignItems: "center",
                             justifyContent: "space-between",
@@ -290,8 +298,8 @@ export default function HomeScreen() {
                               {m.league.name}
                             </Text>
                           </View>
-                          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: "rgba(57,255,136,0.14)" }}>
-                            <Text style={{ color: m.state === "live" ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 12.5 }}>
+                          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: m.state === "live" ? colors.dangerSoft : colors.scoreBox }}>
+                            <Text style={{ color: m.state === "live" ? colors.danger : colors.neon, fontFamily: fonts.extra, fontSize: 12.5 }}>
                               {m.state === "live" || m.state === "finished"
                                 ? `${m.goals.home ?? 0} - ${m.goals.away ?? 0}`
                                 : m.kickoff
@@ -332,9 +340,9 @@ export default function HomeScreen() {
                             paddingVertical: 8,
                             paddingHorizontal: 10,
                             borderRadius: 10,
-                            backgroundColor: "rgba(255,255,255,0.03)",
+                            backgroundColor: colors.surface,
                             borderWidth: 1,
-                            borderColor: "rgba(255,255,255,0.06)",
+                            borderColor: colors.cardBorder,
                           }}
                         >
                           <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right", lineHeight: 19 }} numberOfLines={2}>
@@ -484,10 +492,10 @@ export default function HomeScreen() {
                                 paddingHorizontal: 9,
                                 paddingVertical: 3,
                                 borderRadius: radius.pill,
-                                backgroundColor: isLive ? "rgba(239,68,68,0.18)" : isFinished ? "rgba(255,255,255,0.06)" : "rgba(57,255,136,0.12)",
+                                backgroundColor: isLive ? colors.dangerSoft : isFinished ? colors.surface : colors.scoreBox,
                               }}
                             >
-                              <Text style={{ color: isLive ? "#ff7b7b" : isFinished ? colors.muted : colors.neon, fontFamily: fonts.extra, fontSize: 10.5 }}>
+                              <Text style={{ color: isLive ? colors.danger : isFinished ? colors.muted : colors.neon, fontFamily: fonts.extra, fontSize: 10.5 }}>
                                 {isLive ? `● ${m.clockLabel ? `${m.clockLabel}' ` : ""}مباشر` : isFinished ? "انتهت" : kickoffTime || "قادمة"}
                               </Text>
                             </View>
@@ -514,13 +522,13 @@ export default function HomeScreen() {
                                 paddingHorizontal: 10,
                                 paddingVertical: 6,
                                 borderRadius: 12,
-                                backgroundColor: "rgba(0,0,0,0.42)",
+                                backgroundColor: colors.scoreBox,
                                 borderWidth: 1,
-                                borderColor: isLive ? "rgba(239,68,68,0.4)" : "rgba(57,255,136,0.22)",
+                                borderColor: isLive ? "rgba(220,38,38,0.4)" : colors.glassBorder,
                                 alignItems: "center",
                               }}
                             >
-                              <Text style={{ color: isLive ? "#ff7b7b" : colors.neon, fontFamily: fonts.display, fontSize: 18 }}>
+                              <Text style={{ color: isLive ? colors.danger : colors.neon, fontFamily: fonts.display, fontSize: 18 }}>
                                 {m.state === "upcoming" ? "VS" : `${m.goals.home ?? 0} - ${m.goals.away ?? 0}`}
                               </Text>
                             </View>

@@ -7,10 +7,12 @@ import {
   getServerOrigin,
   type MobileUser,
 } from "@/services/api";
+import { applyThemePalette, type ThemeMode } from "@/theme/tokens";
 
 type Phase = "splash" | "onboarding" | "auth" | "main";
 
 const SESSION_KEY = "@footballverse_session_v1";
+const THEME_KEY = "@fotbool_theme_mode_v1";
 
 type PersistedSession = {
   token: string | null;
@@ -28,6 +30,7 @@ async function saveSession(data: PersistedSession) {
 
 type AppState = {
   phase: Phase;
+  themeMode: ThemeMode;
   user: MobileUser | null;
   token: string | null;
   isGuest: boolean;
@@ -36,6 +39,8 @@ type AppState = {
   serverOrigin: string;
   bookmarks: string[];
   hydrateSession: () => Promise<void>;
+  setThemeMode: (mode: ThemeMode) => void;
+  toggleThemeMode: () => void;
   finishSplash: () => void;
   finishOnboarding: () => void;
   loginWithApi: (email: string, password: string) => Promise<void>;
@@ -74,6 +79,7 @@ function normalizeUser(raw: any): MobileUser {
  */
 export const useAppStore = create<AppState>((set, get) => ({
   phase: "splash",
+  themeMode: "dark",
   user: null,
   token: null,
   isGuest: false,
@@ -82,8 +88,27 @@ export const useAppStore = create<AppState>((set, get) => ({
   serverOrigin: getServerOrigin(),
   bookmarks: [],
 
+  setThemeMode: (mode) => {
+    const clean: ThemeMode = mode === "light" ? "light" : "dark";
+    applyThemePalette(clean);
+    set({ themeMode: clean });
+    void AsyncStorage.setItem(THEME_KEY, clean).catch(() => {});
+  },
+
+  toggleThemeMode: () => {
+    const next: ThemeMode = get().themeMode === "light" ? "dark" : "light";
+    applyThemePalette(next);
+    set({ themeMode: next });
+    void AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
+  },
+
   hydrateSession: async () => {
     try {
+      const savedTheme = await AsyncStorage.getItem(THEME_KEY).catch(() => null);
+      const initialTheme: ThemeMode = savedTheme === "light" ? "light" : "dark";
+      applyThemePalette(initialTheme);
+      set({ themeMode: initialTheme });
+
       const raw = await AsyncStorage.getItem(SESSION_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedSession>;

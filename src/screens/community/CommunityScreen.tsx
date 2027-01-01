@@ -96,7 +96,7 @@ export default function CommunityScreen() {
               onPress={publish}
               style={{ marginTop: 8, height: 40, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center", justifyContent: "center" }}
             >
-              <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 13 }}>نشر المشاركة</Text>
+              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13 }}>نشر المشاركة</Text>
             </Pressable>
           </GlassCard>
 

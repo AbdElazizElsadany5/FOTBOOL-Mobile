@@ -21,11 +21,15 @@ export default function Shimmer({ width = "100%", height, radius = 12, style }: 
   return (
     <View
       onLayout={onLayout}
-      style={[{ width, height, borderRadius: radius, overflow: "hidden", backgroundColor: "rgba(243,246,243,0.05)" }, style]}
+      style={[{ width, height, borderRadius: radius, overflow: "hidden", backgroundColor: colors.surface }, style]}
     >
       <Animated.View style={[{ ...StyleSheetFill, width: "100%" }, sweep]}>
         <LinearGradient
-          colors={["rgba(243,246,243,0)", "rgba(57,255,136,0.10)", "rgba(243,246,243,0)"]}
+          colors={
+            colors.isLight
+              ? ["rgba(11,26,18,0)", "rgba(10,126,67,0.12)", "rgba(11,26,18,0)"]
+              : ["rgba(243,246,243,0)", "rgba(57,255,136,0.10)", "rgba(243,246,243,0)"]
+          }
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={{ flex: 1 }}

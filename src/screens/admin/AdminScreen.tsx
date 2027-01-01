@@ -269,17 +269,17 @@ export default function AdminScreen() {
             </View>
 
             <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center" }}>
+              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                 <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 24 }}>
                   {health ? `${health.summary.online}/${health.summary.total}` : "—"}
                 </Text>
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10 }}>APIs شغالة</Text>
               </View>
-              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center" }}>
+              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                 <Text style={{ color: colors.ink, fontFamily: fonts.display, fontSize: 24 }}>{stats?.totalUsers ?? "—"}</Text>
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10 }}>مستخدم</Text>
               </View>
-              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center" }}>
+              <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                 <Text style={{ color: colors.gold, fontFamily: fonts.display, fontSize: 24 }}>{stats?.totalNews ?? "—"}</Text>
                 <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10 }}>خبر</Text>
               </View>
@@ -354,7 +354,7 @@ export default function AdminScreen() {
 
           {error ? (
             <View style={{ padding: 11, borderRadius: 12, backgroundColor: "rgba(239,68,68,0.16)", borderWidth: 1, borderColor: "rgba(239,68,68,0.4)" }}>
-              <Text style={{ color: "#fca5a5", fontFamily: fonts.semi, fontSize: 12, textAlign: "right" }}>{error}</Text>
+              <Text style={{ color: colors.danger, fontFamily: fonts.semi, fontSize: 12, textAlign: "right" }}>{error}</Text>
             </View>
           ) : null}
           {notice ? (
@@ -426,7 +426,7 @@ export default function AdminScreen() {
                       </View>
                     </View>
 
-                    <Text style={{ color: "#C5D8CC", fontFamily: fonts.regular, fontSize: 12, textAlign: "right", lineHeight: 20 }}>
+                    <Text style={{ color: colors.inkSoft, fontFamily: fonts.regular, fontSize: 12, textAlign: "right", lineHeight: 20 }}>
                       {p.role}
                     </Text>
 
@@ -557,7 +557,7 @@ export default function AdminScreen() {
                     height: 42,
                     borderRadius: 10,
                     paddingHorizontal: 12,
-                    backgroundColor: "rgba(0,0,0,0.35)",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.cardBorder,
                     color: colors.ink,
@@ -576,7 +576,7 @@ export default function AdminScreen() {
                     minHeight: 68,
                     borderRadius: 10,
                     padding: 12,
-                    backgroundColor: "rgba(0,0,0,0.35)",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
                     borderColor: colors.cardBorder,
                     color: colors.ink,
@@ -620,9 +620,9 @@ export default function AdminScreen() {
                     </View>
                     <Pressable
                       onPress={() => void handleDeleteNews(nid)}
-                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: "rgba(239,68,68,0.16)" }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.dangerSoft }}
                     >
-                      <Text style={{ color: "#ff8585", fontFamily: fonts.bold, fontSize: 11 }}>حذف</Text>
+                      <Text style={{ color: colors.danger, fontFamily: fonts.bold, fontSize: 11 }}>حذف</Text>
                     </Pressable>
                   </View>
                 );
@@ -645,7 +645,7 @@ export default function AdminScreen() {
                     <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>الجاهزية /100</Text>
                   </View>
                   <View style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.pitchSoft, alignItems: "center" }}>
-                    <Text style={{ color: "#ff7b7b", fontFamily: fonts.extra, fontSize: 20 }}>
+                    <Text style={{ color: colors.danger, fontFamily: fonts.extra, fontSize: 20 }}>
                       {socOverview?.summary?.threatCount ?? 0}
                     </Text>
                     <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>تهديدات 24س</Text>
@@ -678,7 +678,7 @@ export default function AdminScreen() {
                   }}
                   style={{ height: 42, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center", justifyContent: "center" }}
                 >
-                  <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 13 }}>
+                  <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13 }}>
                     {testingNotif ? "جاري الاختبار..." : "اختبار الإشعارات الآن"}
                   </Text>
                 </Pressable>
@@ -689,8 +689,8 @@ export default function AdminScreen() {
                   آخر الحركات والتهديدات ({(socOverview?.recentEvents || []).length})
                 </Text>
                 {(socOverview?.recentEvents || []).slice(0, 15).map((ev: any) => (
-                  <View key={ev._id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.06)" }}>
-                    <Text style={{ color: ev.severity === "info" ? colors.ink : "#ff8585", fontFamily: fonts.bold, fontSize: 12.5, textAlign: "right" }}>
+                  <View key={ev._id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                    <Text style={{ color: ev.severity === "info" ? colors.ink : colors.danger, fontFamily: fonts.bold, fontSize: 12.5, textAlign: "right" }}>
                       {ev.summary}
                     </Text>
                     <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10.5, textAlign: "right" }}>

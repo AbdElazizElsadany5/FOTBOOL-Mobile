@@ -201,12 +201,12 @@ export default function NotificationsScreen() {
                       paddingHorizontal: 11,
                       paddingVertical: 6,
                       borderRadius: 999,
-                      backgroundColor: active ? colors.neon : "rgba(255,255,255,0.06)",
+                      backgroundColor: active ? colors.neon : colors.surface,
                       borderWidth: 1,
                       borderColor: active ? colors.neon : colors.cardBorder,
                     }}
                   >
-                    <Text style={{ color: active ? "#04130A" : colors.ink, fontFamily: fonts.bold, fontSize: 11 }}>
+                    <Text style={{ color: active ? colors.onAccent : colors.ink, fontFamily: fonts.bold, fontSize: 11 }}>
                       {active ? "✓ " : "+ "}
                       {c.label}
                     </Text>
@@ -242,7 +242,7 @@ export default function NotificationsScreen() {
                     backgroundColor: n.unread ? "rgba(57,255,136,0.05)" : colors.card,
                   }}
                 >
-                  <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(243,246,243,0.06)" }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}>
                     <Ionicons name={t.icon} size={19} color={t.color} />
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>

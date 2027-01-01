@@ -142,7 +142,7 @@ export default function AiAnalystScreen() {
                 borderColor: tab === t.k ? colors.neon : colors.cardBorder,
               }}
             >
-              <Text style={{ color: tab === t.k ? "#04130A" : colors.ink, fontFamily: fonts.extra, fontSize: 12.5 }}>{t.label}</Text>
+              <Text style={{ color: tab === t.k ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 12.5 }}>{t.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -246,7 +246,7 @@ export default function AiAnalystScreen() {
                 disabled={busy}
                 style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center", justifyContent: "center" }}
               >
-                <Ionicons name="send" size={18} color="#04130A" />
+                <Ionicons name="send" size={18} color={colors.onAccent} />
               </Pressable>
             </View>
           </View>
@@ -278,7 +278,7 @@ export default function AiAnalystScreen() {
                 disabled={comparing}
                 style={{ marginTop: 12, height: 44, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center", justifyContent: "center" }}
               >
-                <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 13.5 }}>
+                <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13.5 }}>
                   {comparing ? "جاري المقارنة..." : "تحديث المقارنة الحية"}
                 </Text>
               </Pressable>
@@ -288,13 +288,13 @@ export default function AiAnalystScreen() {
               <GlassCard>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
                   <Text style={{ flex: 1, color: colors.neon, fontFamily: fonts.extra, fontSize: 14, textAlign: "left" }}>{cmp.a?.name || p1}</Text>
-                  <Text style={{ flex: 1, color: "#38BDF8", fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>{cmp.b?.name || p2}</Text>
+                  <Text style={{ flex: 1, color: colors.info, fontFamily: fonts.extra, fontSize: 14, textAlign: "right" }}>{cmp.b?.name || p2}</Text>
                 </View>
                 {statRows.map((r) => (
-                  <View key={r.label} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.06)" }}>
+                  <View key={r.label} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
                     <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 15, minWidth: 50 }}>{String(r.v1)}</Text>
                     <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 12 }}>{r.label}</Text>
-                    <Text style={{ color: "#38BDF8", fontFamily: fonts.extra, fontSize: 15, minWidth: 50, textAlign: "right" }}>{String(r.v2)}</Text>
+                    <Text style={{ color: colors.info, fontFamily: fonts.extra, fontSize: 15, minWidth: 50, textAlign: "right" }}>{String(r.v2)}</Text>
                   </View>
                 ))}
               </GlassCard>
@@ -303,8 +303,8 @@ export default function AiAnalystScreen() {
         )}
 
         <Modal visible={Boolean(pickerTarget)} transparent animationType="slide" onRequestClose={() => setPickerTarget(null)}>
-          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
-            <View style={{ maxHeight: "70%", backgroundColor: "#0B120E", borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16 }}>
+          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end" }}>
+            <View style={{ maxHeight: "70%", backgroundColor: colors.modalBg, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16 }}>
               <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                 <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>اختر نجمًا مشهورًا</Text>
                 <Pressable onPress={() => setPickerTarget(null)}>
@@ -323,7 +323,7 @@ export default function AiAnalystScreen() {
                       setPickerTarget(null);
                       void runCompare(next1, next2);
                     }}
-                    style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" }}
+                    style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.divider }}
                   >
                     <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13.5, textAlign: "right" }}>{fp.label}</Text>
                   </Pressable>

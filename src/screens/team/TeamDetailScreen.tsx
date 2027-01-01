@@ -288,12 +288,12 @@ export default function TeamDetailScreen({ route }: Props) {
         >
           {/* Real Club Hero */}
           <LinearGradient
-            colors={["rgba(18, 34, 24, 0.96)", "rgba(8, 14, 10, 0.98)"]}
+            colors={[colors.heroStart, colors.heroEnd]}
             style={{
               borderRadius: 22,
               padding: 20,
               borderWidth: 1,
-              borderColor: isFavorite ? "rgba(239,68,68,0.45)" : "rgba(57,255,136,0.28)",
+              borderColor: isFavorite ? "rgba(220,38,38,0.45)" : colors.glassBorder,
               alignItems: "center",
               gap: 10,
             }}
@@ -334,19 +334,19 @@ export default function TeamDetailScreen({ route }: Props) {
                 paddingHorizontal: 16,
                 paddingVertical: 9,
                 borderRadius: radius.pill,
-                backgroundColor: isFavorite ? "rgba(239,68,68,0.16)" : "rgba(255,255,255,0.06)",
+                backgroundColor: isFavorite ? colors.dangerSoft : colors.surface,
                 borderWidth: 1.2,
-                borderColor: isFavorite ? "rgba(239,68,68,0.65)" : "rgba(57,255,136,0.35)",
+                borderColor: isFavorite ? "rgba(220,38,38,0.55)" : colors.glassBorder,
               }}
             >
               <Ionicons
                 name={isFavorite ? "heart" : "heart-outline"}
                 size={18}
-                color={isFavorite ? "#EF4444" : colors.neon}
+                color={isFavorite ? colors.danger : colors.neon}
               />
               <Text
                 style={{
-                  color: isFavorite ? "#FCA5A5" : colors.ink,
+                  color: isFavorite ? colors.danger : colors.ink,
                   fontFamily: fonts.extra,
                   fontSize: 12.5,
                 }}
@@ -441,7 +441,7 @@ export default function TeamDetailScreen({ route }: Props) {
                       }}
                     >
                       {photoUri ? (
-                        <Image source={{ uri: photoUri }} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "#0E1712" }} />
+                        <Image source={{ uri: photoUri }} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.pitchSoft }} />
                       ) : (
                         <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(57,255,136,0.14)", alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 15 }}>
@@ -514,7 +514,7 @@ export default function TeamDetailScreen({ route }: Props) {
                       </Text>
                     </View>
                     <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, backgroundColor: "rgba(57,255,136,0.14)" }}>
-                      <Text style={{ color: m.state === "live" ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 13 }}>
+                      <Text style={{ color: m.state === "live" ? colors.danger : colors.neon, fontFamily: fonts.extra, fontSize: 13 }}>
                         {m.state === "live" || m.state === "finished" ? `${m.goals.home ?? 0} - ${m.goals.away ?? 0}` : "VS"}
                       </Text>
                     </View>

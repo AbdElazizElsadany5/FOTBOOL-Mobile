@@ -17,7 +17,7 @@ export default function ScreenTopBar({ title, actions = [], floating = false }: 
     borderRadius: 20,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: "rgba(5,7,10,0.55)",
+    backgroundColor: colors.topBarBtnBg,
     borderWidth: 1,
     borderColor: colors.cardBorder,
   };

@@ -335,7 +335,7 @@ export default function SearchScreen() {
                         width: 44,
                         height: 44,
                         borderRadius: item.type === "player" ? 22 : 12,
-                        backgroundColor: "rgba(255,255,255,0.05)",
+                        backgroundColor: colors.surface,
                         alignItems: "center",
                         justifyContent: "center",
                         overflow: "hidden",

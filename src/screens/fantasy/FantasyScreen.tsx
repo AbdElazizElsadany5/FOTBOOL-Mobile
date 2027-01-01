@@ -434,21 +434,21 @@ export default function FantasyScreen() {
                       <View style={{ flexDirection: "row-reverse", gap: 6 }}>
                         <Pressable
                           onPress={() => setCaptainId(p.id)}
-                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: isCap ? colors.gold : "rgba(255,255,255,0.08)" }}
+                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: isCap ? colors.gold : colors.surfaceStrong }}
                         >
-                          <Text style={{ color: isCap ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>C</Text>
+                          <Text style={{ color: isCap ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>C</Text>
                         </Pressable>
                         <Pressable
                           onPress={() => setViceId(p.id)}
-                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: isVice ? colors.neon : "rgba(255,255,255,0.08)" }}
+                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: isVice ? colors.neon : colors.surfaceStrong }}
                         >
-                          <Text style={{ color: isVice ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>V</Text>
+                          <Text style={{ color: isVice ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>V</Text>
                         </Pressable>
                         <Pressable
                           onPress={() => togglePlayer(p)}
-                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: "rgba(239,68,68,0.18)" }}
+                          style={{ paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.dangerSoft }}
                         >
-                          <Ionicons name="trash-outline" size={14} color="#ff8585" />
+                          <Ionicons name="trash-outline" size={14} color={colors.danger} />
                         </Pressable>
                       </View>
                     </View>
@@ -525,10 +525,10 @@ export default function FantasyScreen() {
                         paddingHorizontal: 12,
                         paddingVertical: 6,
                         borderRadius: 9,
-                        backgroundColor: inSquad ? "rgba(239,68,68,0.18)" : "rgba(57,255,136,0.15)",
+                        backgroundColor: inSquad ? colors.dangerSoft : colors.scoreBox,
                       }}
                     >
-                      <Text style={{ color: inSquad ? "#ff8585" : colors.neon, fontFamily: fonts.extra, fontSize: 11 }}>
+                      <Text style={{ color: inSquad ? colors.danger : colors.neon, fontFamily: fonts.extra, fontSize: 11 }}>
                         {inSquad ? "إزالة" : "+ ضم"}
                       </Text>
                     </View>

@@ -229,8 +229,8 @@ export default function MatchesScreen() {
           </ScrollView>
 
           {error ? (
-            <View style={{ padding: 14, borderRadius: 14, backgroundColor: "rgba(239,68,68,0.14)", borderWidth: 1, borderColor: "rgba(239,68,68,0.4)", gap: 8 }}>
-              <Text style={{ color: "#fca5a5", fontFamily: fonts.semi, fontSize: 12, textAlign: "right" }}>{error}</Text>
+            <View style={{ padding: 14, borderRadius: 14, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: "rgba(220,38,38,0.35)", gap: 8 }}>
+              <Text style={{ color: colors.danger, fontFamily: fonts.semi, fontSize: 12, textAlign: "right" }}>{error}</Text>
               <Pressable onPress={() => void loadMatches(true)} style={{ alignSelf: "flex-end" }}>
                 <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>إعادة المحاولة</Text>
               </Pressable>
@@ -253,7 +253,7 @@ export default function MatchesScreen() {
                 key={g.id}
                 style={{
                   borderRadius: 18,
-                  backgroundColor: "rgba(11,18,14,0.85)",
+                  backgroundColor: colors.card,
                   borderWidth: 1,
                   borderColor: colors.cardBorder,
                   overflow: "hidden",
@@ -272,9 +272,9 @@ export default function MatchesScreen() {
                         justifyContent: "space-between",
                         paddingHorizontal: 14,
                         paddingVertical: 11,
-                        backgroundColor: "rgba(57,255,136,0.07)",
+                        backgroundColor: colors.isLight ? "rgba(10,126,67,0.08)" : "rgba(57,255,136,0.07)",
                         borderBottomWidth: 1,
-                        borderBottomColor: "rgba(255,255,255,0.06)",
+                        borderBottomColor: colors.divider,
                       }}
                     >
                       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, flex: 1 }}>
@@ -342,9 +342,9 @@ export default function MatchesScreen() {
                         style={{
                           padding: 12,
                           borderRadius: 14,
-                          backgroundColor: "#0D1511",
+                          backgroundColor: colors.isLight ? colors.pitch : "#0D1511",
                           borderWidth: 1,
-                          borderColor: isLive ? "rgba(239,68,68,0.45)" : "rgba(255,255,255,0.06)",
+                          borderColor: isLive ? "rgba(220,38,38,0.45)" : colors.cardBorder,
                           gap: 8,
                         }}
                       >
@@ -355,10 +355,10 @@ export default function MatchesScreen() {
                               paddingHorizontal: 8,
                               paddingVertical: 2,
                               borderRadius: radius.pill,
-                              backgroundColor: isLive ? "rgba(239,68,68,0.18)" : isFinished ? "rgba(57,255,136,0.12)" : "rgba(255,255,255,0.06)",
+                              backgroundColor: isLive ? colors.dangerSoft : isFinished ? colors.scoreBox : colors.surface,
                             }}
                           >
-                            <Text style={{ color: isLive ? "#ff8585" : isFinished ? colors.neon : colors.muted, fontFamily: fonts.extra, fontSize: 10 }}>
+                            <Text style={{ color: isLive ? colors.danger : isFinished ? colors.neon : colors.muted, fontFamily: fonts.extra, fontSize: 10 }}>
                               {statusLabel}
                             </Text>
                           </View>
@@ -389,13 +389,13 @@ export default function MatchesScreen() {
                               paddingHorizontal: 10,
                               paddingVertical: 6,
                               borderRadius: 11,
-                              backgroundColor: "#060A08",
+                              backgroundColor: colors.scoreBox,
                               borderWidth: 1,
-                              borderColor: isLive ? "rgba(57,255,136,0.45)" : "rgba(255,255,255,0.08)",
+                              borderColor: isLive ? colors.glassBorder : colors.cardBorder,
                               alignItems: "center",
                             }}
                           >
-                            <Text style={{ color: isLive ? colors.neon : colors.ink, fontFamily: fonts.display, fontSize: 20 }}>
+                            <Text style={{ color: isLive ? colors.danger : colors.ink, fontFamily: fonts.display, fontSize: 20 }}>
                               {isLive || isFinished ? `${m.goals.home ?? 0} : ${m.goals.away ?? 0}` : "VS"}
                             </Text>
                           </View>

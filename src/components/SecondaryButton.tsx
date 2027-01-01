@@ -19,7 +19,7 @@ export default function SecondaryButton({ label, icon, onPress }: Props) {
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        backgroundColor: "rgba(255,255,255,0.03)",
+        backgroundColor: colors.surface,
       })}
     >
       {icon && <Ionicons name={icon} size={18} color={colors.ink} />}

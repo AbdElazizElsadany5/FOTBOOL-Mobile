@@ -19,9 +19,9 @@ export default function PrimaryButton({ label, onPress, loading, disabled }: Pro
         style={{ paddingVertical: 12, alignItems: "center", borderRadius: radius.pill }}
       >
         {loading ? (
-          <ActivityIndicator color={colors.pitch} />
+          <ActivityIndicator color={colors.onAccent} />
         ) : (
-          <Text style={{ color: colors.pitch, fontFamily: fonts.extra, fontSize: 16, lineHeight: 26 }}>{label}</Text>
+          <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 16, lineHeight: 26 }}>{label}</Text>
         )}
       </LinearGradient>
     </Pressable>

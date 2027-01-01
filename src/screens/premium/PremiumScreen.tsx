@@ -82,7 +82,7 @@ export default function PremiumScreen() {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 13.5 }}>{p.ctaText || "اشترك الآن"}</Text>
+                  <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13.5 }}>{p.ctaText || "اشترك الآن"}</Text>
                 </Pressable>
               </GlassCard>
             ))

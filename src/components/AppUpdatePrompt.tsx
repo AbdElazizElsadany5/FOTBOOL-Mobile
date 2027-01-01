@@ -86,10 +86,10 @@ export default function AppUpdatePrompt() {
           style={{
             width: "100%",
             maxWidth: 360,
-            backgroundColor: "#0B130E",
+            backgroundColor: colors.modalBg,
             borderRadius: 24,
             borderWidth: 1.5,
-            borderColor: "rgba(57, 255, 136, 0.4)",
+            borderColor: colors.glassBorder,
             padding: 24,
             alignItems: "center",
             gap: 12,
@@ -130,7 +130,7 @@ export default function AppUpdatePrompt() {
             <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 13 }}>v{release.apkVersion}</Text>
           </View>
 
-          <Text style={{ color: "#CFE0D5", fontFamily: fonts.regular, fontSize: 13, lineHeight: 21, textAlign: "center" }}>
+          <Text style={{ color: colors.inkSoft, fontFamily: fonts.regular, fontSize: 13, lineHeight: 21, textAlign: "center" }}>
             {release.apkReleaseNotes || "يتوفر إصدار أحدث من FootballVerse بتحسينات مهمة في الأداء والإشعارات."}
           </Text>
 
@@ -148,8 +148,8 @@ export default function AppUpdatePrompt() {
               marginTop: 6,
             }}
           >
-            <Ionicons name="download" size={20} color="#04130A" />
-            <Text style={{ color: "#04130A", fontFamily: fonts.extra, fontSize: 15 }}>تحديث الآن</Text>
+            <Ionicons name="download" size={20} color={colors.onAccent} />
+            <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 15 }}>تحديث الآن</Text>
           </Pressable>
 
           {!release.apkForceUpdate && (
