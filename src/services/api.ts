@@ -172,6 +172,8 @@ export type FantasyPoolPlayer = {
   clubName: string;
   position: Position;
   priceTenths: number;
+  photo?: string | null;
+  clubLogo?: string | null;
   sourceUrl: string;
 };
 
@@ -591,6 +593,24 @@ export type FantasyGameweekSummary = {
   fixturesCount: number;
 };
 
+export const FANTASY_LEAGUE_LOGOS: Record<string, string> = {
+  pl: "https://crests.football-data.org/PL.png",
+  laliga: "https://crests.football-data.org/PD.png",
+  "serie-a": "https://crests.football-data.org/SA.png",
+  bl1: "https://crests.football-data.org/BL1.png",
+  ligue1: "https://crests.football-data.org/FL1.png",
+  ucl: "https://crests.football-data.org/CL.png",
+  eredivisie: "https://crests.football-data.org/DED.png",
+  portugal: "https://crests.football-data.org/PPL.png",
+  egypt: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Egyptian_Premier_League_logo_2026.svg/330px-Egyptian_Premier_League_logo_2026.svg.png",
+  saudi: "https://thumb.wikimedia.org/wikipedia/en/thumb/7/75/Roshn_Saudi_League_Logo.svg/330px-Roshn_Saudi_League_Logo.svg.png",
+  turkey: "https://thumb.wikimedia.org/wikipedia/en/thumb/0/0f/Turkish_S%C3%BCper_Lig_logo_%282024%29.svg/330px-Turkish_S%C3%BCper_Lig_logo_%282024%29.svg.png",
+  mls: "https://thumb.wikimedia.org/wikipedia/en/thumb/c/c7/Major_League_Soccer_logo.svg/330px-Major_League_Soccer_logo.svg.png",
+  belgium: "https://a.espncdn.com/i/leaguelogos/soccer/500/117.png",
+  "caf-cl": "https://upload.wikimedia.org/wikipedia/en/d/d5/CAF_Champions_League.png",
+  "caf-cc": "https://a.espncdn.com/i/leaguelogos/soccer/500/2293.png",
+};
+
 export type FantasyTopSquadPlayer = {
   id: string;
   name: string;
@@ -598,6 +618,7 @@ export type FantasyTopSquadPlayer = {
   clubId: string;
   position: Position;
   photo?: string | null;
+  clubLogo?: string | null;
   priceTenths: number;
   gwPoints: number;
   isCaptain: boolean;
@@ -620,6 +641,7 @@ export type FantasyHighestSquad = {
 export type FantasyGameweekBoard = {
   competitionId: string;
   competitionName: string;
+  leagueLogo?: string | null;
   season: string;
   selectedGw: number;
   latestPlayedGw: number;
@@ -677,6 +699,8 @@ export const mobileFantasyApi = {
     rawFetch<FantasyGameweekBoard>(
       `/api/fantasy/gameweek?competition=${encodeURIComponent(competitionId)}&gw=${encodeURIComponent(gw)}`
     ),
+  getPlayerPhoto: (name: string) =>
+    rawFetch<{ photo: string | null }>(`/api/player-photo?name=${encodeURIComponent(name)}&v=2`),
   getPool: (competitionId: string) =>
     rawFetch<FantasyPoolResponse>(`/api/fantasy/pool?competition=${encodeURIComponent(competitionId)}`),
   getGoalPoints: (competitionId: string) =>

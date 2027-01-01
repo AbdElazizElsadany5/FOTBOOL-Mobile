@@ -7,6 +7,8 @@ import {
   TextInput,
   ActivityIndicator,
   Modal,
+  Image,
+  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -17,8 +19,10 @@ import { colors, fonts, radius } from "@/theme/tokens";
 import { useAppStore } from "@/store/useAppStore";
 import {
   WORLD_COMPETITIONS,
+  FANTASY_LEAGUE_LOGOS,
   mobileAdminApi,
   mobileFantasyApi,
+  resolveMobileImageUri,
   type FantasyGameweekBoard,
   type FantasyPoolPlayer,
   type FantasyTopSquadPlayer,
@@ -29,7 +33,7 @@ import {
 const FANTASY_COMPS = WORLD_COMPETITIONS.filter((c) => c.fantasy);
 const FANTASY_COMP_IDS = new Set<string>(FANTASY_COMPS.map((c) => c.id));
 const MAX_LEAGUES = 3;
-const BUDGET_TENTHS = 1000;
+const BUDGET_TENTHS = 1050;
 const QUOTAS: Record<Position, number> = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
 const POS_AR: Record<"ALL" | Position, string> = {
   ALL: "الكل",
@@ -45,8 +49,187 @@ const POS_COLOR: Record<Position, string> = {
   FWD: "#F97316",
 };
 
-type FTab = "points" | "squad" | "transfers" | "chips";
+type SubPage = "home" | "points" | "pick" | "transfers" | "chips";
 type Chip = "none" | "bench_boost" | "triple_captain" | "wildcard" | "free_hit";
+
+const SCREEN_H = Dimensions.get("window").height;
+
+// Module-level player portrait cache so scrolled/revisited players load in 0ms
+const mobilePhotoCache = new Map<string, string | null>();
+const mobilePhotoInFlight = new Map<string, Promise<string | null>>();
+
+function fetchMobilePlayerPhoto(name: string): Promise<string | null> {
+  const key = name.trim().toLowerCase();
+  if (!key) return Promise.resolve(null);
+  if (mobilePhotoCache.has(key)) return Promise.resolve(mobilePhotoCache.get(key) ?? null);
+  const existing = mobilePhotoInFlight.get(key);
+  if (existing) return existing;
+
+  const p = mobileFantasyApi
+    .getPlayerPhoto(name)
+    .then((res) => {
+      const url = resolveMobileImageUri(res?.photo || null);
+      mobilePhotoCache.set(key, url);
+      return url;
+    })
+    .catch(() => null)
+    .finally(() => {
+      mobilePhotoInFlight.delete(key);
+    });
+
+  mobilePhotoInFlight.set(key, p);
+  return p;
+}
+
+/** Real League Crest Badge (official PNG logo with white card frame for both Dark & Light mode) */
+function LeagueCrestBadge({
+  id,
+  size = 44,
+  fallbackIcon = "⚽",
+}: {
+  id: string;
+  size?: number;
+  fallbackIcon?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const uri = resolveMobileImageUri(FANTASY_LEAGUE_LOGOS[id] || null);
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.28),
+        backgroundColor: "#FFFFFF",
+        borderWidth: 1,
+        borderColor: "rgba(0,0,0,0.08)",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: Math.max(4, Math.round(size * 0.11)),
+        overflow: "hidden",
+      }}
+    >
+      {uri && !failed ? (
+        <Image
+          source={{ uri }}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="contain"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Text style={{ fontSize: Math.round(size * 0.48) }}>{fallbackIcon}</Text>
+      )}
+    </View>
+  );
+}
+
+/** Real Player Portrait Avatar (instant pool photo -> lazy /api/player-photo -> club crest -> position jersey) */
+function MobilePlayerPortrait({
+  name,
+  photo,
+  clubLogo,
+  position,
+  size = 40,
+}: {
+  name: string;
+  photo?: string | null;
+  clubLogo?: string | null;
+  position: Position;
+  size?: number;
+}) {
+  const directUri = resolveMobileImageUri(photo || null);
+  const crestUri = resolveMobileImageUri(clubLogo || null);
+  const [uri, setUri] = useState<string | null>(
+    directUri || mobilePhotoCache.get(name.trim().toLowerCase()) || null
+  );
+  const [usedFallback, setUsedFallback] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    setUsedFallback(false);
+    if (directUri) {
+      setUri(directUri);
+      return;
+    }
+    const key = name.trim().toLowerCase();
+    if (mobilePhotoCache.has(key)) {
+      const cached = mobilePhotoCache.get(key) ?? null;
+      if (cached) {
+        setUri(cached);
+        return;
+      }
+      if (crestUri) {
+        setUsedFallback(true);
+        setUri(crestUri);
+        return;
+      }
+      setUri(null);
+      return;
+    }
+    let active = true;
+    void fetchMobilePlayerPhoto(name).then((found) => {
+      if (!active) return;
+      if (found) {
+        setUri(found);
+      } else if (crestUri) {
+        setUsedFallback(true);
+        setUri(crestUri);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [name, directUri, crestUri]);
+
+  if (uri && !failed) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          overflow: "hidden",
+          backgroundColor: usedFallback ? "#FFFFFF" : "#0D1711",
+          borderWidth: 1.5,
+          borderColor: POS_COLOR[position],
+          padding: usedFallback ? 4 : 0,
+        }}
+      >
+        <Image
+          source={{ uri }}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode={usedFallback ? "contain" : "cover"}
+          onError={() => {
+            if (!usedFallback && crestUri) {
+              setUsedFallback(true);
+              setUri(crestUri);
+            } else {
+              setFailed(true);
+            }
+          }}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: "rgba(10, 28, 17, 0.9)",
+        borderWidth: 1.5,
+        borderColor: POS_COLOR[position],
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Ionicons name="shirt" size={Math.round(size * 0.48)} color={POS_COLOR[position]} />
+    </View>
+  );
+}
 
 function localLeaguesStorageKey(userKey: string) {
   return `@fotbool_fantasy_leagues_v1_${userKey}`;
@@ -70,6 +253,13 @@ function isLegalFormation(ids: string[], posMap: Map<string, Position>): boolean
     else if (pos === "FWD") fwd++;
   }
   return gk === 1 && def >= 3 && mid >= 2 && fwd >= 1;
+}
+
+function getFormationLabel(starters: Array<{ position: Position }>): string {
+  const d = starters.filter((x) => x.position === "DEF").length;
+  const m = starters.filter((x) => x.position === "MID").length;
+  const f = starters.filter((x) => x.position === "FWD").length;
+  return starters.length === 11 ? `${d}-${m}-${f}` : `${d}-${m}-${f} (${starters.length}/11)`;
 }
 
 /** Official FPL Gameweek scoring engine (Captain x2/x3, Vice-Captain fallback, Legal Auto-Subs, Bench Boost) */
@@ -106,7 +296,6 @@ function computeGwSquadScore(
   let finalLineup = [...starterIds];
   const subs: Array<{ out: string; in: string }> = [];
 
-  // Legal Auto-Substitutions when squad has 11 starters + bench
   if (starterIds.length === 11 && benchOrder.length > 0) {
     const absent = starterIds.filter((pid) => !appeared(pid));
     const availBench = benchOrder.filter(appeared);
@@ -175,206 +364,479 @@ function computeGwSquadScore(
   };
 }
 
-/** Reusable Lush Stadium Tactical Pitch (used for both My Squad & Clickable Top Squad Modal!) */
-function MobileTacticalPitch({
+type PitchPlayerItem = {
+  id: string;
+  name: string;
+  clubName: string;
+  position: Position;
+  photo?: string | null;
+  clubLogo?: string | null;
+  priceTenths?: number;
+};
+
+/** Full-Screen Stadium Tactical Pitch + Single Horizontal 4-Player Bench Rectangle underneath! */
+function MobileStadiumPitch({
+  mode,
   starters,
+  allChosen = [],
+  benchPlayers = [],
   captainId,
   viceId,
   captainMultiplier = 2,
+  activeChip = "none",
+  selectedSwapId = null,
+  validSwapTargets,
   getPlayerPoints,
   badgeLabel,
+  onSlotPlusPress,
+  onPlayerPress,
+  onRemovePlayer,
+  fullHeight = false,
 }: {
-  starters: Array<{ id: string; name: string; clubName: string; position: Position }>;
-  captainId: string | null;
+  mode: "points" | "pick" | "transfers";
+  starters: PitchPlayerItem[];
+  allChosen?: PitchPlayerItem[];
+  benchPlayers?: PitchPlayerItem[];
+  captainId?: string | null;
   viceId?: string | null;
   captainMultiplier?: 2 | 3;
+  activeChip?: Chip;
+  selectedSwapId?: string | null;
+  validSwapTargets?: Set<string>;
   getPlayerPoints: (id: string) => number;
   badgeLabel: string;
+  onSlotPlusPress?: (pos: Position) => void;
+  onPlayerPress?: (p: PitchPlayerItem) => void;
+  onRemovePlayer?: (id: string) => void;
+  fullHeight?: boolean;
 }) {
   const rows: Position[] = ["GK", "DEF", "MID", "FWD"];
+  const pitchMinHeight = fullHeight ? Math.max(470, Math.round(SCREEN_H * 0.62)) : 410;
+
   return (
-    <View
-      style={{
-        borderRadius: 18,
-        overflow: "hidden",
-        backgroundColor: "#0D5C36",
-        borderWidth: 1.5,
-        borderColor: "rgba(57,255,136,0.45)",
-        paddingVertical: 14,
-        paddingHorizontal: 8,
-        gap: 14,
-      }}
-    >
-      {/* Top Pitch Header Banner */}
+    <View style={{ gap: 10 }}>
+      {/* LUSH FULL-SCREEN STADIUM PITCH */}
       <View
         style={{
-          flexDirection: "row-reverse",
+          minHeight: pitchMinHeight,
+          borderRadius: 20,
+          overflow: "hidden",
+          backgroundColor: "#0B6E3B",
+          borderWidth: 1.5,
+          borderColor: "rgba(57,255,136,0.5)",
+          paddingVertical: 12,
+          paddingHorizontal: 6,
           justifyContent: "space-between",
-          alignItems: "center",
-          paddingHorizontal: 8,
-          paddingBottom: 6,
-          borderBottomWidth: 1,
-          borderBottomColor: "rgba(255,255,255,0.18)",
         }}
       >
-        <Text style={{ color: "#FFFFFF", fontFamily: fonts.extra, fontSize: 11 }}>FOTBOOL FANTASY</Text>
-        <Text style={{ color: "#A7F3D0", fontFamily: fonts.bold, fontSize: 11 }}>{badgeLabel}</Text>
-      </View>
+        {/* Stadium Grass Stripes + Center Line Decoration */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            inset: 0,
+            justifyContent: "space-between",
+          }}
+        >
+          {[0, 1, 2, 3, 4, 5].map((stripe) => (
+            <View
+              key={stripe}
+              style={{
+                flex: 1,
+                backgroundColor: stripe % 2 === 0 ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.03)",
+              }}
+            />
+          ))}
+        </View>
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 8,
+            left: 8,
+            right: 8,
+            bottom: 8,
+            borderWidth: 1.2,
+            borderColor: "rgba(255,255,255,0.34)",
+            borderRadius: 12,
+          }}
+        />
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: "52%",
+            left: 8,
+            right: 8,
+            height: 1.2,
+            backgroundColor: "rgba(255,255,255,0.34)",
+          }}
+        />
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: "52%",
+            alignSelf: "center",
+            width: 72,
+            height: 72,
+            marginTop: -36,
+            borderRadius: 36,
+            borderWidth: 1.2,
+            borderColor: "rgba(255,255,255,0.34)",
+          }}
+        />
 
-      {rows.map((pos) => {
-        const linePlayers = starters.filter((p) => p.position === pos);
-        return (
-          <View
-            key={pos}
-            style={{
-              flexDirection: "row-reverse",
-              justifyContent: "space-evenly",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 6,
-              minHeight: 70,
-            }}
-          >
-            {linePlayers.length === 0 ? (
+        {/* Top Adboard Header */}
+        <View
+          style={{
+            flexDirection: "row-reverse",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginHorizontal: 10,
+            marginBottom: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            borderRadius: 10,
+            backgroundColor: "rgba(5, 22, 13, 0.72)",
+            borderWidth: 1,
+            borderColor: "rgba(57,255,136,0.35)",
+          }}
+        >
+          <Text style={{ color: "#39FF88", fontFamily: fonts.extra, fontSize: 10.5 }}>⚽ FOTBOOL</Text>
+          <Text style={{ color: "#FFFFFF", fontFamily: fonts.extra, fontSize: 10.5 }}>{badgeLabel}</Text>
+        </View>
+
+        {/* 4 Tactical Formation Rows (GK -> DEF -> MID -> FWD) */}
+        <View style={{ flex: 1, justifyContent: "space-evenly", gap: 8, paddingVertical: 4 }}>
+          {rows.map((pos) => {
+            const linePlayers =
+              mode === "transfers"
+                ? allChosen.filter((p) => p.position === pos)
+                : starters.filter((p) => p.position === pos);
+            const emptySlots = mode === "transfers" ? Math.max(0, QUOTAS[pos] - linePlayers.length) : 0;
+            const totalInRow = linePlayers.length + emptySlots;
+            const cardWidth = totalInRow >= 5 ? 64 : totalInRow === 4 ? 74 : 80;
+
+            return (
               <View
+                key={pos}
                 style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 5,
-                  borderRadius: 999,
-                  backgroundColor: "rgba(0,0,0,0.3)",
+                  flexDirection: "row-reverse",
+                  justifyContent: "space-evenly",
+                  alignItems: "center",
+                  paddingHorizontal: 2,
                 }}
               >
-                <Text style={{ color: "rgba(255,255,255,0.7)", fontFamily: fonts.bold, fontSize: 10 }}>
-                  {POS_AR[pos]}
-                </Text>
-              </View>
-            ) : (
-              linePlayers.map((p) => {
-                const isCap = captainId === p.id;
-                const isVice = !isCap && viceId === p.id;
-                const rawPts = getPlayerPoints(p.id);
-                const shownPts = isCap ? rawPts * captainMultiplier : rawPts;
-                const shortName = p.name.trim().split(/\s+/).slice(-1)[0] || p.name;
+                {linePlayers.map((p) => {
+                  const isCap = captainId === p.id;
+                  const isVice = !isCap && viceId === p.id;
+                  const isSwapSelected = selectedSwapId === p.id;
+                  const isSwapTarget = Boolean(validSwapTargets?.has(p.id));
+                  const rawPts = getPlayerPoints(p.id);
+                  const shownPts = isCap && mode !== "transfers" ? rawPts * captainMultiplier : rawPts;
+                  const shortName = p.name.trim().split(/\s+/).slice(-1)[0] || p.name;
 
-                return (
-                  <View
-                    key={p.id}
-                    style={{
-                      width: 68,
-                      alignItems: "center",
-                      borderRadius: 10,
-                      backgroundColor: "rgba(6,24,14,0.88)",
-                      borderWidth: 1,
-                      borderColor: isCap ? "#F5D547" : "rgba(255,255,255,0.25)",
-                      overflow: "hidden",
-                      paddingTop: 6,
-                    }}
-                  >
-                    {isCap ? (
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => onPlayerPress?.(p)}
+                      style={{
+                        width: cardWidth,
+                        alignItems: "center",
+                        borderRadius: 11,
+                        backgroundColor: "rgba(5, 21, 13, 0.9)",
+                        borderWidth: isSwapSelected || isSwapTarget ? 2 : 1,
+                        borderColor: isSwapSelected
+                          ? "#F5D547"
+                          : isSwapTarget
+                            ? "#39FF88"
+                            : isCap
+                              ? "#F5D547"
+                              : "rgba(255,255,255,0.28)",
+                        overflow: "hidden",
+                        paddingTop: 6,
+                      }}
+                    >
+                      {/* Remove × button in transfers mode */}
+                      {mode === "transfers" && onRemovePlayer ? (
+                        <Pressable
+                          onPress={() => onRemovePlayer(p.id)}
+                          hitSlop={6}
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            left: 2,
+                            width: 18,
+                            height: 18,
+                            borderRadius: 9,
+                            backgroundColor: "#EF4444",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            zIndex: 4,
+                          }}
+                        >
+                          <Text style={{ color: "#FFFFFF", fontFamily: fonts.extra, fontSize: 11, lineHeight: 13 }}>
+                            ×
+                          </Text>
+                        </Pressable>
+                      ) : null}
+
+                      {/* C / V Armband */}
+                      {mode !== "transfers" && isCap ? (
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            right: 2,
+                            width: 17,
+                            height: 17,
+                            borderRadius: 9,
+                            backgroundColor: "#F5D547",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            zIndex: 4,
+                          }}
+                        >
+                          <Text style={{ color: "#09130D", fontFamily: fonts.extra, fontSize: 9 }}>
+                            {captainMultiplier === 3 && mode === "points" ? "3×" : "C"}
+                          </Text>
+                        </View>
+                      ) : mode !== "transfers" && isVice ? (
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            right: 2,
+                            width: 17,
+                            height: 17,
+                            borderRadius: 9,
+                            backgroundColor: "#38BDF8",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            zIndex: 4,
+                          }}
+                        >
+                          <Text style={{ color: "#06141C", fontFamily: fonts.extra, fontSize: 9 }}>V</Text>
+                        </View>
+                      ) : null}
+
+                      <MobilePlayerPortrait
+                        name={p.name}
+                        photo={p.photo}
+                        clubLogo={p.clubLogo}
+                        position={p.position}
+                        size={totalInRow >= 5 ? 32 : 36}
+                      />
+
+                      <Text
+                        style={{
+                          color: "#FFFFFF",
+                          fontFamily: fonts.extra,
+                          fontSize: totalInRow >= 5 ? 8.5 : 9.5,
+                          paddingHorizontal: 3,
+                          marginTop: 3,
+                          textAlign: "center",
+                        }}
+                        numberOfLines={1}
+                      >
+                        {shortName}
+                      </Text>
+
+                      <Text
+                        style={{
+                          color: "#B4D6C1",
+                          fontFamily: fonts.regular,
+                          fontSize: 7.5,
+                          paddingHorizontal: 2,
+                          marginBottom: 3,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {p.clubName}
+                      </Text>
+
                       <View
                         style={{
-                          position: "absolute",
-                          top: 3,
-                          right: 3,
-                          width: 17,
-                          height: 17,
-                          borderRadius: 9,
-                          backgroundColor: "#F5D547",
+                          width: "100%",
+                          paddingVertical: 2.5,
+                          backgroundColor:
+                            mode === "transfers"
+                              ? "#FFFFFF"
+                              : shownPts > 0
+                                ? "#39FF88"
+                                : "rgba(255,255,255,0.18)",
                           alignItems: "center",
-                          justifyContent: "center",
-                          zIndex: 2,
                         }}
                       >
-                        <Text style={{ color: "#09130D", fontFamily: fonts.extra, fontSize: 9 }}>
-                          {captainMultiplier === 3 ? "3×" : "C"}
+                        <Text
+                          style={{
+                            color:
+                              mode === "transfers"
+                                ? "#06110A"
+                                : shownPts > 0
+                                  ? "#06110A"
+                                  : "#E5EFE8",
+                            fontFamily: fonts.extra,
+                            fontSize: 9,
+                          }}
+                        >
+                          {mode === "transfers"
+                            ? `${((p.priceTenths ?? 50) / 10).toFixed(1)}M`
+                            : `${shownPts} ن`}
                         </Text>
                       </View>
-                    ) : isVice ? (
-                      <View
-                        style={{
-                          position: "absolute",
-                          top: 3,
-                          right: 3,
-                          width: 17,
-                          height: 17,
-                          borderRadius: 9,
-                          backgroundColor: "#38BDF8",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          zIndex: 2,
-                        }}
-                      >
-                        <Text style={{ color: "#06141C", fontFamily: fonts.extra, fontSize: 9 }}>V</Text>
-                      </View>
-                    ) : null}
+                    </Pressable>
+                  );
+                })}
 
+                {/* Empty (+) Position Slots in Transfers Mode -> Tap to Open Auto-Close Player Picker! */}
+                {Array.from({ length: emptySlots }).map((_, idx) => (
+                  <Pressable
+                    key={`${pos}-empty-${idx}`}
+                    onPress={() => onSlotPlusPress?.(pos)}
+                    style={{
+                      width: cardWidth,
+                      height: 82,
+                      borderRadius: 11,
+                      backgroundColor: "rgba(4, 24, 13, 0.72)",
+                      borderWidth: 1.4,
+                      borderStyle: "dashed",
+                      borderColor: "rgba(57, 255, 136, 0.75)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 5,
+                    }}
+                  >
                     <View
                       style={{
                         width: 28,
                         height: 28,
                         borderRadius: 14,
-                        backgroundColor: "rgba(255,255,255,0.12)",
-                        borderWidth: 1,
-                        borderColor: POS_COLOR[p.position],
+                        backgroundColor: "rgba(57,255,136,0.2)",
                         alignItems: "center",
                         justifyContent: "center",
-                        marginBottom: 3,
                       }}
                     >
-                      <Ionicons name="shirt" size={14} color={POS_COLOR[p.position]} />
+                      <Ionicons name="person-add" size={14} color="#39FF88" />
                     </View>
+                    <Text style={{ color: "#FFFFFF", fontFamily: fonts.extra, fontSize: 9.5 }}>{POS_AR[pos]}</Text>
+                  </Pressable>
+                ))}
 
-                    <Text
-                      style={{
-                        color: "#FFFFFF",
-                        fontFamily: fonts.extra,
-                        fontSize: 9.5,
-                        paddingHorizontal: 3,
-                        textAlign: "center",
-                      }}
-                      numberOfLines={1}
-                    >
-                      {shortName}
+                {mode !== "transfers" && linePlayers.length === 0 ? (
+                  <View
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: "rgba(0,0,0,0.35)",
+                    }}
+                  >
+                    <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: fonts.bold, fontSize: 10.5 }}>
+                      {POS_AR[pos]}
                     </Text>
-
-                    <Text
-                      style={{
-                        color: "#B4D6C1",
-                        fontFamily: fonts.regular,
-                        fontSize: 8,
-                        paddingHorizontal: 3,
-                        marginBottom: 3,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {p.clubName}
-                    </Text>
-
-                    <View
-                      style={{
-                        width: "100%",
-                        paddingVertical: 2,
-                        backgroundColor: shownPts > 0 ? "#39FF88" : "rgba(255,255,255,0.16)",
-                        alignItems: "center",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: shownPts > 0 ? "#06110A" : "#E5EFE8",
-                          fontFamily: fonts.extra,
-                          fontSize: 9.5,
-                        }}
-                      >
-                        {shownPts} ن
-                      </Text>
-                    </View>
                   </View>
-                );
-              })
-            )}
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* SINGLE HORIZONTAL 4-PLAYER BENCH RECTANGLE (مستطيل تحت في البدلاء جمب بعض مش تحت بعض!) */}
+      {(mode === "points" || mode === "pick") && benchPlayers.length > 0 ? (
+        <View
+          style={{
+            borderRadius: 16,
+            backgroundColor: colors.card,
+            borderWidth: 1.5,
+            borderColor: activeChip === "bench_boost" && mode === "points" ? colors.neon : colors.cardBorder,
+            padding: 10,
+            gap: 8,
+          }}
+        >
+          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12 }}>
+              دكة البدلاء ({benchPlayers.length})
+              {activeChip === "bench_boost" && mode === "points" ? " · تعزيز الدكة ✓" : ""}
+            </Text>
+            {mode === "pick" ? (
+              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>
+                اضغط على لاعب ثم بديل للتبديل ⇄
+              </Text>
+            ) : null}
           </View>
-        );
-      })}
+
+          {/* 4 Bench Cards SIDE-BY-SIDE in 1 horizontal row! */}
+          <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+            {benchPlayers.slice(0, 4).map((p, idx) => {
+              const isSwapSelected = selectedSwapId === p.id;
+              const isSwapTarget = Boolean(validSwapTargets?.has(p.id));
+              const pts = getPlayerPoints(p.id);
+              const shortName = p.name.trim().split(/\s+/).slice(-1)[0] || p.name;
+
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => onPlayerPress?.(p)}
+                  style={{
+                    flex: 1,
+                    borderRadius: 12,
+                    backgroundColor: colors.surface,
+                    borderWidth: isSwapSelected || isSwapTarget ? 2 : 1,
+                    borderColor: isSwapSelected
+                      ? colors.gold
+                      : isSwapTarget
+                        ? colors.neon
+                        : colors.cardBorder,
+                    paddingTop: 6,
+                    alignItems: "center",
+                    overflow: "hidden",
+                    gap: 3,
+                  }}
+                >
+                  <Text style={{ color: colors.muted, fontFamily: fonts.extra, fontSize: 8.5 }}>
+                    {p.position === "GK" ? "حارس" : `بديل #${idx + 1}`}
+                  </Text>
+                  <MobilePlayerPortrait
+                    name={p.name}
+                    photo={p.photo}
+                    clubLogo={p.clubLogo}
+                    position={p.position}
+                    size={34}
+                  />
+                  <Text
+                    style={{
+                      color: colors.ink,
+                      fontFamily: fonts.extra,
+                      fontSize: 9.5,
+                      paddingHorizontal: 3,
+                      textAlign: "center",
+                    }}
+                    numberOfLines={1}
+                  >
+                    {shortName}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 8 }} numberOfLines={1}>
+                    {POS_AR[p.position]}
+                  </Text>
+                  <View
+                    style={{
+                      width: "100%",
+                      paddingVertical: 3,
+                      backgroundColor: colors.scoreBox,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 9.5 }}>{pts} ن</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -405,13 +867,13 @@ export default function FantasyScreen() {
   const [hubPreviews, setHubPreviews] = useState<Record<string, FantasyGameweekBoard>>({});
   const [hubSquadCounts, setHubSquadCounts] = useState<Record<string, number>>({});
 
-  // Isolated Per-League Workspace State (null = Hub View, string = Isolated League Screen!)
+  // Isolated Per-League State
   const [activeLeagueId, setActiveLeagueId] = useState<string | null>(null);
+  const [subPage, setSubPage] = useState<SubPage>("home");
   const [selectedGw, setSelectedGw] = useState<string>("current");
-  const [tab, setTab] = useState<FTab>("points");
-  const [pointsViewMode, setPointsViewMode] = useState<"pitch" | "list">("pitch");
   const [posFilter, setPosFilter] = useState<"ALL" | Position>("ALL");
   const [query, setQuery] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const [pool, setPool] = useState<FantasyPoolPlayer[]>([]);
   const [gp, setGp] = useState<GoalPointsResponse | null>(null);
@@ -423,13 +885,15 @@ export default function FantasyScreen() {
   const [captainId, setCaptainId] = useState<string | null>(null);
   const [viceId, setViceId] = useState<string | null>(null);
   const [chip, setChip] = useState<Chip>("none");
+  const [selectedSwapId, setSelectedSwapId] = useState<string | null>(null);
+  const [actionPlayer, setActionPlayer] = useState<FantasyPoolPlayer | null>(null);
   const [showTopSquadModal, setShowTopSquadModal] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
 
-  // 1) Check admin Fantasy enabled toggle
+  // 1) Admin Fantasy toggle
   useEffect(() => {
     mobileAdminApi
       .getSiteSettings()
@@ -444,7 +908,7 @@ export default function FantasyScreen() {
       .catch(() => setFantasyGate((p) => ({ ...p, checked: true, enabled: true })));
   }, []);
 
-  // 2) Load user's 1-3 selected fantasy leagues (AsyncStorage + MongoDB sync with Web!)
+  // 2) Load user's 1-3 leagues (AsyncStorage + MongoDB sync with Web)
   useEffect(() => {
     let off = false;
     const loadMyLeagues = async () => {
@@ -495,7 +959,7 @@ export default function FantasyScreen() {
     };
   }, [userKey]);
 
-  // 3) Load live GW previews & local squad counts for the stacked Hub cards
+  // 3) Load Hub live previews & local squad counts
   useEffect(() => {
     if (!myLeagues.length || activeLeagueId !== null) return;
     let off = false;
@@ -547,7 +1011,7 @@ export default function FantasyScreen() {
     [activeLeagueId]
   );
 
-  // 4) Load completely isolated league data whenever entering a league
+  // 4) Load completely isolated league data
   const loadIsolatedLeague = useCallback(
     async (leagueId: string, season: string) => {
       setLoading(true);
@@ -561,6 +1025,9 @@ export default function FantasyScreen() {
       setCaptainId(null);
       setViceId(null);
       setChip("none");
+      setSelectedSwapId(null);
+      setActionPlayer(null);
+      setPickerOpen(false);
       setQuery("");
       setPosFilter("ALL");
 
@@ -609,18 +1076,16 @@ export default function FantasyScreen() {
     [token]
   );
 
-  // Open isolated league page cleanly
   const openLeague = (leagueId: string) => {
     const c = FANTASY_COMPS.find((x) => x.id === leagueId);
     if (!c) return;
     setActiveLeagueId(leagueId);
+    setSubPage("home");
     setSelectedGw("current");
-    setTab("points");
     setShowTopSquadModal(false);
     void loadIsolatedLeague(leagueId, c.season);
   };
 
-  // Switch Gameweek inside the isolated league
   const switchGameweek = async (nextGw: string) => {
     if (!activeLeagueId) return;
     setSelectedGw(nextGw);
@@ -635,7 +1100,6 @@ export default function FantasyScreen() {
     }
   };
 
-  // Toggle league in Onboarding / Manage picker (strict min 1, max 3)
   const togglePickLeague = (cid: string) => {
     setLeagueNotice("");
     setDraftLeagues((prev) => {
@@ -668,7 +1132,7 @@ export default function FantasyScreen() {
     }
   };
 
-  // Derived Squad & Per-Gameweek Scoring (ALL hooks run unconditionally!)
+  // Derived Squad, Formation & Per-GW Scoring (ALL hooks run unconditionally!)
   const seasonPointsMap = gp?.players || {};
   const isUpcomingGw = gwBoard?.status === "upcoming";
   const gwPlayersMap = useMemo(
@@ -689,8 +1153,14 @@ export default function FantasyScreen() {
     () => playerIds.filter((id) => !starterIds.includes(id)),
     [playerIds, starterIds]
   );
+  const benchPlayers = useMemo(
+    () => benchIds.map((id) => byId.get(id)).filter((p): p is FantasyPoolPlayer => Boolean(p)),
+    [benchIds, byId]
+  );
+  const posMap = useMemo(() => new Map(pool.map((p) => [p.id, p.position])), [pool]);
   const spent = useMemo(() => chosen.reduce((s, p) => s + p.priceTenths, 0), [chosen]);
   const remaining = (BUDGET_TENTHS - spent) / 10;
+  const formationStr = useMemo(() => getFormationLabel(starters), [starters]);
 
   const transfersMade = useMemo(() => {
     if (!baselineIds || baselineIds.length !== 15) return 0;
@@ -743,6 +1213,26 @@ export default function FantasyScreen() {
     return chosen.filter((p) => !set.has(p.id));
   }, [chosen, finalLineupPlayers]);
 
+  // Legal Swap Targets in Pick Team Mode
+  const validSwapTargets = useMemo(() => {
+    const targets = new Set<string>();
+    if (!selectedSwapId || starterIds.length !== 11) return targets;
+    const selIsStarter = starterIds.includes(selectedSwapId);
+    if (selIsStarter) {
+      for (const bId of benchIds) {
+        const nextXI = starterIds.map((x) => (x === selectedSwapId ? bId : x));
+        if (isLegalFormation(nextXI, posMap)) targets.add(bId);
+      }
+    } else {
+      for (const sId of starterIds) {
+        const nextXI = starterIds.map((x) => (x === sId ? selectedSwapId : x));
+        if (isLegalFormation(nextXI, posMap)) targets.add(sId);
+      }
+    }
+    return targets;
+  }, [selectedSwapId, starterIds, benchIds, posMap]);
+
+  // Market list sorted: real points -> minutes -> real photo -> price!
   const marketList = useMemo(() => {
     const q = query.trim().toLowerCase();
     return pool
@@ -751,12 +1241,21 @@ export default function FantasyScreen() {
         if (q && !`${p.name} ${p.clubName}`.toLowerCase().includes(q)) return false;
         return true;
       })
-      .sort(
-        (a, b) =>
-          (seasonPointsMap[b.id]?.points ?? -1) - (seasonPointsMap[a.id]?.points ?? -1) ||
+      .sort((a, b) => {
+        const sa = seasonPointsMap[a.id];
+        const sb = seasonPointsMap[b.id];
+        const ptsA = typeof sa?.points === "number" ? sa.points : -999;
+        const ptsB = typeof sb?.points === "number" ? sb.points : -999;
+        const phA = a.photo ? 1 : 0;
+        const phB = b.photo ? 1 : 0;
+        return (
+          ptsB - ptsA ||
+          (sb?.minutes || 0) - (sa?.minutes || 0) ||
+          phB - phA ||
           b.priceTenths - a.priceTenths
-      )
-      .slice(0, 45);
+        );
+      })
+      .slice(0, 60);
   }, [pool, posFilter, query, seasonPointsMap]);
 
   const persistLocalDraft = async (
@@ -783,12 +1282,30 @@ export default function FantasyScreen() {
     } catch {}
   };
 
+  const buildLegalXI = (squad: FantasyPoolPlayer[]): string[] => {
+    const gks = squad.filter((p) => p.position === "GK");
+    const defs = squad.filter((p) => p.position === "DEF");
+    const mids = squad.filter((p) => p.position === "MID");
+    const fwds = squad.filter((p) => p.position === "FWD");
+    const xi: FantasyPoolPlayer[] = [];
+    if (gks[0]) xi.push(gks[0]);
+    xi.push(...defs.slice(0, 3), ...mids.slice(0, 2), ...fwds.slice(0, 1));
+    const rest = [...defs.slice(3), ...mids.slice(2), ...fwds.slice(1)];
+    for (const r of rest) {
+      if (xi.length >= 11) break;
+      xi.push(r);
+    }
+    return xi.map((x) => x.id);
+  };
+
   const autoPick = () => {
-    const sorted = [...pool].sort(
-      (a, b) =>
-        (seasonPointsMap[b.id]?.points ?? -1) - (seasonPointsMap[a.id]?.points ?? -1) ||
-        a.priceTenths - b.priceTenths
-    );
+    const sorted = [...pool].sort((a, b) => {
+      const ptsA = seasonPointsMap[a.id]?.points ?? -1;
+      const ptsB = seasonPointsMap[b.id]?.points ?? -1;
+      const phA = a.photo ? 1 : 0;
+      const phB = b.photo ? 1 : 0;
+      return ptsB - ptsA || phB - phA || a.priceTenths - b.priceTenths;
+    });
     const picked: FantasyPoolPlayer[] = [];
     const posCounts: Record<Position, number> = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
     const clubCounts: Record<string, number> = {};
@@ -807,11 +1324,7 @@ export default function FantasyScreen() {
     }
 
     const ids = picked.map((p) => p.id);
-    const gks = picked.filter((p) => p.position === "GK");
-    const defs = picked.filter((p) => p.position === "DEF");
-    const mids = picked.filter((p) => p.position === "MID");
-    const fwds = picked.filter((p) => p.position === "FWD");
-    const xi = [...gks.slice(0, 1), ...defs.slice(0, 4), ...mids.slice(0, 4), ...fwds.slice(0, 2)].map((p) => p.id);
+    const xi = buildLegalXI(picked);
     const cap = xi[xi.length - 1] || xi[0] || null;
     const vice = xi[xi.length - 2] || xi[1] || null;
 
@@ -823,34 +1336,107 @@ export default function FantasyScreen() {
     setMsg("تم اختيار 15 لاعباً + التشكيلة الأساسية + الكابتن تلقائياً ✓");
   };
 
-  const togglePlayer = (p: FantasyPoolPlayer) => {
-    if (playerIds.includes(p.id)) {
-      const nextIds = playerIds.filter((id) => id !== p.id);
-      const nextStarters = starterIds.filter((id) => id !== p.id);
-      const nextCap = captainId === p.id ? null : captainId;
-      const nextVice = viceId === p.id ? null : viceId;
-      setPlayerIds(nextIds);
-      setStarterIds(nextStarters);
-      setCaptainId(nextCap);
-      setViceId(nextVice);
-      void persistLocalDraft(nextIds, nextStarters, nextCap, nextVice, baselineIds);
-      return;
-    }
-    if (playerIds.length >= 15) return setMsg("اكتمل عدد اللاعبين (15/15)");
-    const posCnt = chosen.filter((x) => x.position === p.position).length;
-    if (posCnt >= QUOTAS[p.position]) return setMsg(`اكتمل مركز ${POS_AR[p.position]}`);
-    const clubCnt = chosen.filter((x) => x.clubId === p.clubId).length;
-    if (clubCnt >= 3) return setMsg("الحد الأقصى 3 لاعبين من نفس النادي");
-    if (spent + p.priceTenths > BUDGET_TENTHS) return setMsg("الميزانية غير كافية");
-
-    const nextIds = [...playerIds, p.id];
-    const nextStarters = starterIds.length < 11 ? [...starterIds, p.id] : starterIds;
-    const nextCap = !captainId ? p.id : captainId;
+  const removePlayerById = (pid: string) => {
+    const nextIds = playerIds.filter((id) => id !== pid);
+    const nextStarters = starterIds.filter((id) => id !== pid);
+    const nextCap = captainId === pid ? null : captainId;
+    const nextVice = viceId === pid ? null : viceId;
     setPlayerIds(nextIds);
     setStarterIds(nextStarters);
     setCaptainId(nextCap);
-    void persistLocalDraft(nextIds, nextStarters, nextCap, viceId, baselineIds);
+    setViceId(nextVice);
+    void persistLocalDraft(nextIds, nextStarters, nextCap, nextVice, baselineIds);
+  };
+
+  // Pick a player from the Picker Modal -> returns true to AUTO-CLOSE the picker back to the Pitch!
+  const pickPlayerAndClose = (p: FantasyPoolPlayer): boolean => {
+    if (playerIds.includes(p.id)) {
+      removePlayerById(p.id);
+      return false;
+    }
+    if (playerIds.length >= 15) {
+      setMsg("اكتمل عدد اللاعبين (15/15)");
+      return false;
+    }
+    const posCnt = chosen.filter((x) => x.position === p.position).length;
+    if (posCnt >= QUOTAS[p.position]) {
+      setMsg(`اكتمل مركز ${POS_AR[p.position]}`);
+      return false;
+    }
+    const clubCnt = chosen.filter((x) => x.clubId === p.clubId).length;
+    if (clubCnt >= 3) {
+      setMsg("الحد الأقصى 3 لاعبين من نفس النادي");
+      return false;
+    }
+    if (spent + p.priceTenths > BUDGET_TENTHS) {
+      setMsg("الميزانية غير كافية");
+      return false;
+    }
+
+    const nextIds = [...playerIds, p.id];
+    const nextSquad = nextIds.map((id) => byId.get(id)).filter((x): x is FantasyPoolPlayer => Boolean(x));
+    let nextStarters = starterIds;
+    if (nextSquad.length === 15 && !isLegalFormation(nextStarters, posMap)) {
+      nextStarters = buildLegalXI(nextSquad);
+    } else if (nextStarters.length < 11) {
+      nextStarters = [...nextStarters, p.id];
+    }
+    const nextCap = captainId && nextStarters.includes(captainId) ? captainId : nextStarters[nextStarters.length - 1] || p.id;
+    const nextVice = viceId && nextStarters.includes(viceId) && viceId !== nextCap ? viceId : nextStarters[0] !== nextCap ? nextStarters[0] || null : null;
+
+    setPlayerIds(nextIds);
+    setStarterIds(nextStarters);
+    setCaptainId(nextCap);
+    setViceId(nextVice);
+    void persistLocalDraft(nextIds, nextStarters, nextCap, nextVice, baselineIds);
     setMsg(`تمت إضافة ${p.name} ✓`);
+    setPickerOpen(false);
+    return true;
+  };
+
+  // Interactive Pick Team swap / Captain-Vice modal
+  const handlePickPitchPlayerPress = (item: PitchPlayerItem) => {
+    const full = byId.get(item.id);
+    if (!full) return;
+
+    if (selectedSwapId) {
+      if (selectedSwapId === full.id) {
+        setSelectedSwapId(null);
+        setMsg("");
+        return;
+      }
+      const firstIsStarter = starterIds.includes(selectedSwapId);
+      const secondIsStarter = starterIds.includes(full.id);
+      if (firstIsStarter === secondIsStarter) {
+        setSelectedSwapId(full.id);
+        setMsg(`اختر لاعباً من ${firstIsStarter ? "الدكة" : "الأساسيين"} للتبديل مع ${full.name}`);
+        return;
+      }
+      const sId = firstIsStarter ? selectedSwapId : full.id;
+      const bId = firstIsStarter ? full.id : selectedSwapId;
+      const nextXI = starterIds.map((x) => (x === sId ? bId : x));
+      if (!isLegalFormation(nextXI, posMap)) {
+        setMsg("هذا التبديل يكسر شروط الخطة (1 حارس، 3+ دفاع، 2+ وسط، 1+ هجوم)");
+        return;
+      }
+      const nextCap = captainId === sId ? bId : captainId;
+      const nextVice = viceId === sId ? (nextCap === bId ? null : bId) : viceId === nextCap ? null : viceId;
+      setStarterIds(nextXI);
+      setCaptainId(nextCap);
+      setViceId(nextVice);
+      setSelectedSwapId(null);
+      void persistLocalDraft(playerIds, nextXI, nextCap, nextVice, baselineIds);
+      setMsg("تم التبديل بنجاح ✓");
+      return;
+    }
+
+    setActionPlayer(full);
+  };
+
+  const openPickerForPosition = (pos: "ALL" | Position) => {
+    setPosFilter(pos);
+    setQuery("");
+    setPickerOpen(true);
   };
 
   const saveDraft = async () => {
@@ -877,7 +1463,6 @@ export default function FantasyScreen() {
       });
       if (nextBase && !baselineIds) setBaselineIds(nextBase);
       setMsg("تم حفظ تشكيلتك في قاعدة البيانات ومزامنتها مع الموقع ✓");
-      // Refresh GW board so Average, Rank & Top Squad update immediately!
       const fresh = await mobileFantasyApi.getGameweekBoard(activeComp.id, selectedGw).catch(() => null);
       if (fresh) setGwBoard(fresh);
     } catch (err: any) {
@@ -914,15 +1499,7 @@ export default function FantasyScreen() {
             <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 20, textAlign: "center" }}>
               {fantasyGate.title}
             </Text>
-            <Text
-              style={{
-                color: colors.muted,
-                fontFamily: fonts.regular,
-                fontSize: 13,
-                textAlign: "center",
-                lineHeight: 22,
-              }}
-            >
+            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 13, textAlign: "center", lineHeight: 22 }}>
               {fantasyGate.message}
             </Text>
           </GlassCard>
@@ -931,9 +1508,6 @@ export default function FantasyScreen() {
     );
   }
 
-  // =========================================================================
-  // RENDER 1: MANDATORY 1–3 LEAGUES ONBOARDING / EDIT PICKER
-  // =========================================================================
   if (!leaguesLoaded) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.pitch, justifyContent: "center", alignItems: "center" }}>
@@ -942,15 +1516,15 @@ export default function FantasyScreen() {
     );
   }
 
+  // =========================================================================
+  // RENDER 1: MANDATORY 1–3 LEAGUES ONBOARDING / EDIT PICKER (WITH REAL LOGOS!)
+  // =========================================================================
   if (myLeagues.length === 0 || editingLeagues) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.pitch }}>
         <StadiumGlow variant="neon" />
         <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-          <ScrollView
-            contentContainerStyle={{ padding: 16, paddingBottom: 130, gap: 14 }}
-            showsVerticalScrollIndicator={false}
-          >
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 130, gap: 14 }} showsVerticalScrollIndicator={false}>
             <GlassCard accent="neon" style={{ padding: 18, gap: 10 }}>
               <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                 <View style={{ flex: 1 }}>
@@ -1014,7 +1588,7 @@ export default function FantasyScreen() {
                       flexDirection: "row-reverse",
                       alignItems: "center",
                       justifyContent: "space-between",
-                      padding: 14,
+                      padding: 13,
                       borderRadius: 16,
                       backgroundColor: isPicked ? colors.scoreBox : colors.card,
                       borderWidth: 1.5,
@@ -1022,12 +1596,12 @@ export default function FantasyScreen() {
                       opacity: dimmed ? 0.55 : 1,
                     }}
                   >
-                    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, flex: 1 }}>
+                    <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 11, flex: 1 }}>
                       <View
                         style={{
-                          width: 30,
-                          height: 30,
-                          borderRadius: 15,
+                          width: 28,
+                          height: 28,
+                          borderRadius: 14,
                           backgroundColor: isPicked ? colors.neon : colors.surfaceStrong,
                           alignItems: "center",
                           justifyContent: "center",
@@ -1037,13 +1611,13 @@ export default function FantasyScreen() {
                           style={{
                             color: isPicked ? colors.onAccent : colors.muted,
                             fontFamily: fonts.extra,
-                            fontSize: 13,
+                            fontSize: 12,
                           }}
                         >
                           {isPicked ? String(pickedIdx + 1) : "+"}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 22 }}>{c.icon}</Text>
+                      <LeagueCrestBadge id={c.id} size={40} fallbackIcon={c.icon} />
                       <View style={{ flex: 1 }}>
                         <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14.5, textAlign: "right" }}>
                           {c.name}
@@ -1133,17 +1707,14 @@ export default function FantasyScreen() {
   }
 
   // =========================================================================
-  // RENDER 2: STACKED VERTICAL FANTASY HUB (1–3 LEAGUES UNDER EACH OTHER)
+  // RENDER 2: STACKED VERTICAL FANTASY HUB (WITH REAL OFFICIAL LEAGUE LOGOS!)
   // =========================================================================
   if (!activeLeagueId || !activeComp) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.pitch }}>
         <StadiumGlow variant="gold" />
         <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-          <ScrollView
-            contentContainerStyle={{ padding: 16, paddingBottom: 130, gap: 14 }}
-            showsVerticalScrollIndicator={false}
-          >
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 130, gap: 14 }} showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>
@@ -1176,11 +1747,6 @@ export default function FantasyScreen() {
               </Pressable>
             </View>
 
-            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12.5, textAlign: "right", lineHeight: 20 }}>
-              اضغط على أي دوري للدخول إلى صفحته المستقلة بالكامل — تشكيلة منفصلة ونقاط محسوبة لكل جولة على حدة.
-            </Text>
-
-            {/* Stacked Vertically Under Each Other */}
             <View style={{ gap: 14 }}>
               {myLeagues.map((cid, idx) => {
                 const c = FANTASY_COMPS.find((x) => x.id === cid);
@@ -1202,38 +1768,29 @@ export default function FantasyScreen() {
                     }}
                   >
                     <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12 }}>
-                      <View
-                        style={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 15,
-                          backgroundColor: colors.scoreBox,
-                          borderWidth: 1,
-                          borderColor: colors.neon,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Text style={{ fontSize: 22 }}>{c.icon}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 7 }}>
-                          <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 17 }}>
-                            فانتازي {c.name}
+                      <View style={{ position: "relative" }}>
+                        <LeagueCrestBadge id={c.id} size={52} fallbackIcon={c.icon} />
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: -6,
+                            right: -6,
+                            paddingHorizontal: 6,
+                            paddingVertical: 1,
+                            borderRadius: 999,
+                            backgroundColor: colors.neon,
+                          }}
+                        >
+                          <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 9.5 }}>
+                            #{idx + 1}
                           </Text>
-                          <View
-                            style={{
-                              paddingHorizontal: 8,
-                              paddingVertical: 2,
-                              borderRadius: radius.pill,
-                              backgroundColor: colors.scoreBox,
-                            }}
-                          >
-                            <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 10 }}>
-                              #{idx + 1}
-                            </Text>
-                          </View>
                         </View>
+                      </View>
+
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 17, textAlign: "right" }}>
+                          فانتازي {c.name}
+                        </Text>
                         <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11.5, textAlign: "right" }}>
                           {c.region} · موسم {c.season}
                           {prev
@@ -1245,45 +1802,20 @@ export default function FantasyScreen() {
                       </View>
                     </View>
 
-                    {/* Mini 3-stat preview row */}
                     <View style={{ flexDirection: "row-reverse", gap: 8 }}>
-                      <View
-                        style={{
-                          flex: 1,
-                          paddingVertical: 8,
-                          borderRadius: 12,
-                          backgroundColor: colors.surface,
-                          alignItems: "center",
-                        }}
-                      >
+                      <View style={{ flex: 1, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                         <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>متوسط الجولة</Text>
                         <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }}>
                           {prev ? prev.averagePoints : "—"}
                         </Text>
                       </View>
-                      <View
-                        style={{
-                          flex: 1,
-                          paddingVertical: 8,
-                          borderRadius: 12,
-                          backgroundColor: colors.surface,
-                          alignItems: "center",
-                        }}
-                      >
+                      <View style={{ flex: 1, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                         <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>أعلى تشكيلة</Text>
                         <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 16 }}>
                           {prev ? prev.highestPoints : "—"}
                         </Text>
                       </View>
-                      <View
-                        style={{
-                          flex: 1,
-                          paddingVertical: 8,
-                          borderRadius: 12,
-                          backgroundColor: colors.surface,
-                          alignItems: "center",
-                        }}
-                      >
+                      <View style={{ flex: 1, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center" }}>
                         <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>تشكيلتي</Text>
                         <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 16 }}>
                           {sqCnt > 0 ? `${sqCnt}/15` : "جديدة"}
@@ -1318,24 +1850,184 @@ export default function FantasyScreen() {
   }
 
   // =========================================================================
-  // RENDER 3: COMPLETELY ISOLATED PER-LEAGUE FANTASY PAGE
+  // RENDER 3: COMPLETELY ISOLATED PER-LEAGUE PAGE
+  // Home Dashboard (3-Col Scoreboard ON TOP + Dedicated Section Buttons) -> Dedicated Full-Screen Pitch Pages!
   // =========================================================================
   const topSquad = gwBoard?.highestSquad || null;
+
+  const renderScoreboardAndGwBar = () => (
+    <>
+      {gwBoard && gwBoard.gameweeks.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 7, flexDirection: "row-reverse" }}
+        >
+          {gwBoard.gameweeks.map((g) => {
+            const isActive = gwBoard.selectedGw === g.gw;
+            return (
+              <Pressable
+                key={g.gw}
+                onPress={() => void switchGameweek(g.status === "upcoming" ? "next" : String(g.gw))}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 12,
+                  backgroundColor: isActive ? colors.neon : colors.card,
+                  borderWidth: 1,
+                  borderColor: isActive ? colors.neon : g.status === "upcoming" ? colors.gold : colors.cardBorder,
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ color: isActive ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
+                  الجولة {g.gw}
+                </Text>
+                <Text style={{ color: isActive ? colors.onAccent : colors.muted, fontFamily: fonts.bold, fontSize: 9.5 }}>
+                  {g.status === "upcoming" ? "القادمة · 0 ن" : `${g.fixturesCount} مباراة`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      {/* 3-Column Horizontal RTL FPL Scoreboard (Right=Average | Center=My GW Points | Left=Highest Squad Clickable!) */}
+      <View style={{ flexDirection: "row-reverse", gap: 7, alignItems: "stretch" }}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.cardBorder,
+            borderRadius: 16,
+            paddingVertical: 12,
+            paddingHorizontal: 6,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 4,
+          }}
+        >
+          <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>المتوسط</Text>
+          <Text style={{ color: colors.ink, fontFamily: fonts.display, fontSize: 26 }}>
+            {gwLoading ? "…" : gwBoard ? gwBoard.averagePoints : 0}
+          </Text>
+          <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5, textAlign: "center" }}>
+            {isUpcomingGw ? "لم تبدأ" : "متوسط الجولة"}
+          </Text>
+        </View>
+
+        <View
+          style={{
+            flex: 1.35,
+            backgroundColor: colors.scoreBox,
+            borderWidth: 1.5,
+            borderColor: colors.neon,
+            borderRadius: 18,
+            paddingVertical: 12,
+            paddingHorizontal: 8,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 3,
+          }}
+        >
+          <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 10 }}>
+            {gwBoard ? `الجولة ${gwBoard.selectedGw}${isUpcomingGw ? " · القادمة" : ""}` : "نقاطي"}
+          </Text>
+          <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 }}>
+            {myGwNetPoints}
+          </Text>
+          <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 10.5 }}>نقاطي في الجولة</Text>
+
+          <View style={{ width: "100%", marginTop: 5, paddingTop: 5, borderTopWidth: 1, borderTopColor: colors.divider, gap: 2 }}>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+              <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>الترتيب</Text>
+              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 9.5 }}>#{myGwRank}</Text>
+            </View>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+              <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>التبديلات</Text>
+              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 9.5 }}>
+                {transfersMade}
+                {transferHit > 0 ? ` (-${transferHit})` : ""}
+              </Text>
+            </View>
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
+              <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>الموسم</Text>
+              <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 9.5 }}>{mySeasonTotal} ن</Text>
+            </View>
+          </View>
+        </View>
+
+        <Pressable
+          disabled={!topSquad}
+          onPress={() => topSquad && setShowTopSquadModal(true)}
+          style={{
+            flex: 1,
+            backgroundColor: colors.card,
+            borderWidth: 1.5,
+            borderColor: topSquad ? colors.gold : colors.cardBorder,
+            borderRadius: 16,
+            paddingVertical: 12,
+            paddingHorizontal: 6,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 4,
+          }}
+        >
+          <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>أعلى تشكيلة</Text>
+          <Text style={{ color: colors.gold, fontFamily: fonts.display, fontSize: 26 }}>
+            {gwLoading ? "…" : gwBoard ? gwBoard.highestPoints : 0}
+          </Text>
+          <View
+            style={{
+              paddingHorizontal: 7,
+              paddingVertical: 3,
+              borderRadius: radius.pill,
+              backgroundColor: topSquad ? "rgba(241,199,102,0.18)" : colors.surface,
+            }}
+          >
+            <Text style={{ color: topSquad ? colors.gold : colors.muted, fontFamily: fonts.extra, fontSize: 9 }} numberOfLines={1}>
+              {topSquad ? "عرض التشكيلة ↗" : "لم تبدأ"}
+            </Text>
+          </View>
+        </Pressable>
+      </View>
+
+      {isUpcomingGw ? (
+        <View
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 11,
+            backgroundColor: "rgba(241,199,102,0.14)",
+            borderWidth: 1,
+            borderColor: colors.gold,
+          }}
+        >
+          <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>
+            الجولة {gwBoard?.selectedGw} القادمة — نقاط جميع اللاعبين والمدربين تبدأ من 0 نقطة.
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="gold" />
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScrollView
-          contentContainerStyle={{ padding: 14, paddingBottom: 130, gap: 12 }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Isolated Top Bar: Back to My Leagues Hub | League Title | Save */}
+        <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 130, gap: 11 }} showsVerticalScrollIndicator={false}>
+          {/* Isolated Top Bar */}
           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <Pressable
               onPress={() => {
-                setActiveLeagueId(null);
-                setShowTopSquadModal(false);
+                if (subPage !== "home") {
+                  setSubPage("home");
+                  setSelectedSwapId(null);
+                  setPickerOpen(false);
+                } else {
+                  setActiveLeagueId(null);
+                  setShowTopSquadModal(false);
+                }
               }}
               style={{
                 flexDirection: "row-reverse",
@@ -1350,17 +2042,29 @@ export default function FantasyScreen() {
               }}
             >
               <Ionicons name="arrow-forward" size={15} color={colors.neon} />
-              <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>دورياتي</Text>
+              <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 11.5 }}>
+                {subPage === "home" ? "دورياتي" : "الرئيسية"}
+              </Text>
             </Pressable>
 
-            <View style={{ flex: 1, alignItems: "center" }}>
-              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16 }} numberOfLines={1}>
-                {activeComp.icon} فانتازي {activeComp.name}
-              </Text>
-              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>
-                موسم {activeComp.season}
-                {gwBoard ? ` · الجولة ${gwBoard.selectedGw}` : ""}
-              </Text>
+            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 }}>
+              <LeagueCrestBadge id={activeComp.id} size={30} fallbackIcon={activeComp.icon} />
+              <View>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14.5, textAlign: "right" }} numberOfLines={1}>
+                  فانتازي {activeComp.name}
+                </Text>
+                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5, textAlign: "right" }}>
+                  {subPage === "home"
+                    ? `الجولة ${gwBoard?.selectedGw ?? 1}`
+                    : subPage === "points"
+                      ? "نقاط تشكيلتي"
+                      : subPage === "pick"
+                        ? `إدارة التشكيلة · ${formationStr}`
+                        : subPage === "transfers"
+                          ? `الانتقالات · ${playerIds.length}/15`
+                          : "شرائح القوة"}
+                </Text>
+              </View>
             </View>
 
             <Pressable
@@ -1373,236 +2077,10 @@ export default function FantasyScreen() {
                 backgroundColor: colors.neon,
               }}
             >
-              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 12 }}>
+              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11.5 }}>
                 {saving ? "..." : "حفظ"}
               </Text>
             </Pressable>
-          </View>
-
-          {/* Per-Gameweek Selector Pills */}
-          {gwBoard && gwBoard.gameweeks.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 7, flexDirection: "row-reverse" }}
-            >
-              {gwBoard.gameweeks.map((g) => {
-                const isActive = gwBoard.selectedGw === g.gw;
-                return (
-                  <Pressable
-                    key={g.gw}
-                    onPress={() => void switchGameweek(g.status === "upcoming" ? "next" : String(g.gw))}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
-                      borderRadius: 12,
-                      backgroundColor: isActive ? colors.neon : colors.card,
-                      borderWidth: 1,
-                      borderColor: isActive
-                        ? colors.neon
-                        : g.status === "upcoming"
-                          ? colors.gold
-                          : colors.cardBorder,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: isActive ? colors.onAccent : colors.ink,
-                        fontFamily: fonts.extra,
-                        fontSize: 11.5,
-                      }}
-                    >
-                      الجولة {g.gw}
-                    </Text>
-                    <Text
-                      style={{
-                        color: isActive ? colors.onAccent : colors.muted,
-                        fontFamily: fonts.bold,
-                        fontSize: 9.5,
-                      }}
-                    >
-                      {g.status === "upcoming" ? "القادمة · 0 ن" : `${g.fixturesCount} مباراة`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          {/* ICONIC 3-COLUMN HORIZONTAL RTL FPL SCOREBOARD (ALWAYS SIDE-BY-SIDE!)
-              RTL row-reverse: 1st = RIGHT (Average) | 2nd = CENTER (My GW Points) | 3rd = LEFT (Highest Squad Clickable!) */}
-          <View style={{ flexDirection: "row-reverse", gap: 7, alignItems: "stretch" }}>
-            {/* RIGHT (يمين): Average Points */}
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: colors.card,
-                borderWidth: 1,
-                borderColor: colors.cardBorder,
-                borderRadius: 16,
-                paddingVertical: 12,
-                paddingHorizontal: 6,
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-              }}
-            >
-              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>المتوسط</Text>
-              <Text style={{ color: colors.ink, fontFamily: fonts.display, fontSize: 26 }}>
-                {gwLoading ? "…" : gwBoard ? gwBoard.averagePoints : 0}
-              </Text>
-              <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5, textAlign: "center" }}>
-                {isUpcomingGw ? "لم تبدأ" : "متوسط الجولة"}
-              </Text>
-            </View>
-
-            {/* CENTER (في النص): My GW Points + GW Rank + Transfers + Season Total */}
-            <View
-              style={{
-                flex: 1.35,
-                backgroundColor: colors.scoreBox,
-                borderWidth: 1.5,
-                borderColor: colors.neon,
-                borderRadius: 18,
-                paddingVertical: 12,
-                paddingHorizontal: 8,
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 3,
-              }}
-            >
-              <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 10 }}>
-                {gwBoard ? `الجولة ${gwBoard.selectedGw}${isUpcomingGw ? " · القادمة" : ""}` : "نقاطي"}
-              </Text>
-              <Text style={{ color: colors.neon, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 }}>
-                {myGwNetPoints}
-              </Text>
-              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 10.5 }}>نقاطي في الجولة</Text>
-
-              <View
-                style={{
-                  width: "100%",
-                  marginTop: 5,
-                  paddingTop: 5,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.divider,
-                  gap: 2,
-                }}
-              >
-                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>الترتيب</Text>
-                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 9.5 }}>#{myGwRank}</Text>
-                </View>
-                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>التبديلات</Text>
-                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 9.5 }}>
-                    {transfersMade}
-                    {transferHit > 0 ? ` (-${transferHit})` : ""}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: "row-reverse", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5 }}>الموسم</Text>
-                  <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 9.5 }}>{mySeasonTotal} ن</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* LEFT (شمال): Highest Squad Points — CLICKABLE to view Top Squad pitch! */}
-            <Pressable
-              disabled={!topSquad}
-              onPress={() => topSquad && setShowTopSquadModal(true)}
-              style={{
-                flex: 1,
-                backgroundColor: colors.card,
-                borderWidth: 1.5,
-                borderColor: topSquad ? colors.gold : colors.cardBorder,
-                borderRadius: 16,
-                paddingVertical: 12,
-                paddingHorizontal: 6,
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-              }}
-            >
-              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>أعلى تشكيلة</Text>
-              <Text style={{ color: colors.gold, fontFamily: fonts.display, fontSize: 26 }}>
-                {gwLoading ? "…" : gwBoard ? gwBoard.highestPoints : 0}
-              </Text>
-              <View
-                style={{
-                  paddingHorizontal: 7,
-                  paddingVertical: 3,
-                  borderRadius: radius.pill,
-                  backgroundColor: topSquad ? "rgba(241,199,102,0.18)" : colors.surface,
-                }}
-              >
-                <Text
-                  style={{
-                    color: topSquad ? colors.gold : colors.muted,
-                    fontFamily: fonts.extra,
-                    fontSize: 9,
-                  }}
-                  numberOfLines={1}
-                >
-                  {topSquad ? "عرض التشكيلة ↗" : "لم تبدأ"}
-                </Text>
-              </View>
-            </Pressable>
-          </View>
-
-          {isUpcomingGw ? (
-            <View
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 11,
-                backgroundColor: "rgba(241,199,102,0.14)",
-                borderWidth: 1,
-                borderColor: colors.gold,
-              }}
-            >
-              <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>
-                الجولة {gwBoard?.selectedGw} القادمة — نقاط جميع اللاعبين والمدربين تبدأ من 0 نقطة.
-              </Text>
-            </View>
-          ) : null}
-
-          {/* FPL Section Tabs */}
-          <View style={{ flexDirection: "row-reverse", gap: 6 }}>
-            {(
-              [
-                ["points", "نقاط الجولة"],
-                ["squad", `تشكيلتي (${playerIds.length}/15)`],
-                ["transfers", "الانتقالات"],
-                ["chips", "الشرائح"],
-              ] as const
-            ).map(([k, lbl]) => (
-              <Pressable
-                key={k}
-                onPress={() => setTab(k)}
-                style={{
-                  flex: 1,
-                  paddingVertical: 9,
-                  borderRadius: 11,
-                  backgroundColor: tab === k ? colors.neon : colors.card,
-                  borderWidth: 1,
-                  borderColor: tab === k ? colors.neon : colors.cardBorder,
-                  alignItems: "center",
-                }}
-              >
-                <Text
-                  style={{
-                    color: tab === k ? colors.onAccent : colors.ink,
-                    fontFamily: fonts.extra,
-                    fontSize: 10.5,
-                  }}
-                  numberOfLines={1}
-                >
-                  {lbl}
-                </Text>
-              </Pressable>
-            ))}
           </View>
 
           {msg ? (
@@ -1623,425 +2101,392 @@ export default function FantasyScreen() {
 
           {loading ? <ActivityIndicator size="large" color={colors.neon} style={{ marginVertical: 40 }} /> : null}
 
-          {/* TAB 1: POINTS ON PITCH / LIST */}
-          {!loading && tab === "points" && (
-            <View style={{ gap: 10 }}>
+          {/* ===============================================================
+              SUB-PAGE 0: LEAGUE HOME DASHBOARD (Scoreboard ON TOP + Action Buttons!)
+             =============================================================== */}
+          {!loading && subPage === "home" && (
+            <View style={{ gap: 12 }}>
+              {renderScoreboardAndGwBar()}
+
+              {/* Dedicated Navigation Buttons for this League */}
+              <View style={{ gap: 10 }}>
+                <Pressable
+                  onPress={() => setSubPage("points")}
+                  style={{
+                    padding: 16,
+                    borderRadius: 18,
+                    backgroundColor: colors.card,
+                    borderWidth: 1.5,
+                    borderColor: colors.neon,
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 13,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 14,
+                      backgroundColor: colors.scoreBox,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Ionicons name="star" size={22} color={colors.neon} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15.5, textAlign: "right" }}>
+                      نقاط تشكيلتي في الجولة
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11.5, textAlign: "right" }}>
+                      ملعب النقاط والدكة الأفقية · {myGwNetPoints} نقطة
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-back" size={20} color={colors.neon} />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setSubPage("pick")}
+                  style={{
+                    padding: 16,
+                    borderRadius: 18,
+                    backgroundColor: colors.card,
+                    borderWidth: 1.5,
+                    borderColor: colors.cardBorder,
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 13,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 14,
+                      backgroundColor: "rgba(56,189,248,0.16)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Ionicons name="shirt" size={22} color="#38BDF8" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15.5, textAlign: "right" }}>
+                      إدارة التشكيلة والدكة
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11.5, textAlign: "right" }}>
+                      التبديلات مع الدكة، الكابتن (C/V) · خطة {formationStr}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-back" size={20} color={colors.muted} />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setSubPage("transfers")}
+                  style={{
+                    padding: 16,
+                    borderRadius: 18,
+                    backgroundColor: colors.card,
+                    borderWidth: 1.5,
+                    borderColor: colors.gold,
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 13,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 46,
+                      height: 46,
+                      borderRadius: 14,
+                      backgroundColor: "rgba(241,199,102,0.16)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Ionicons name="swap-horizontal" size={22} color={colors.gold} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15.5, textAlign: "right" }}>
+                      اختيار اللاعبين والانتقالات
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11.5, textAlign: "right" }}>
+                      خطة الملعب الكاملة · {playerIds.length}/15 لاعب · المتبقي £{remaining.toFixed(1)}M
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-back" size={20} color={colors.gold} />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setSubPage("chips")}
+                  style={{
+                    padding: 14,
+                    borderRadius: 16,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    flexDirection: "row-reverse",
+                    alignItems: "center",
+                    gap: 12,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 12,
+                      backgroundColor: colors.surface,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Ionicons name="flash" size={20} color={colors.gold} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14.5, textAlign: "right" }}>
+                      شرائح القوة (FPL Chips)
+                    </Text>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                      {chip === "none" ? "Bench Boost · Triple Captain · Wildcard · Free Hit" : `مُفعّلة الآن: ${chip}`}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-back" size={18} color={colors.muted} />
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {/* ===============================================================
+              SUB-PAGE 1: DEDICATED POINTS PITCH + HORIZONTAL BENCH
+             =============================================================== */}
+          {!loading && subPage === "points" && (
+            <View style={{ gap: 11 }}>
+              {renderScoreboardAndGwBar()}
+
               {chosen.length === 0 ? (
                 <GlassCard style={{ padding: 20, gap: 10, alignItems: "center" }}>
-                  <Ionicons name="football-outline" size={34} color={colors.neon} />
                   <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16, textAlign: "center" }}>
-                    ابدأ بتكوين فريقك في {activeComp.name}
-                  </Text>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "center" }}>
-                    اختر 15 لاعباً تلقائياً في ثانية أو انتقل لسوق الانتقالات لبناء تشكيلتك.
+                    لم تختر تشكيلتك بعد في {activeComp.name}
                   </Text>
                   <View style={{ flexDirection: "row-reverse", gap: 8, width: "100%" }}>
                     <Pressable
                       onPress={autoPick}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 11,
-                        borderRadius: 12,
-                        backgroundColor: colors.neon,
-                        alignItems: "center",
-                      }}
+                      style={{ flex: 1, paddingVertical: 11, borderRadius: 12, backgroundColor: colors.neon, alignItems: "center" }}
                     >
-                      <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 12 }}>
-                        ⚡ اختيار تلقائي (15 لاعب)
-                      </Text>
+                      <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 12 }}>⚡ اختيار تلقائي (15)</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => setTab("transfers")}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 11,
-                        borderRadius: 12,
-                        backgroundColor: colors.surface,
-                        borderWidth: 1,
-                        borderColor: colors.cardBorder,
-                        alignItems: "center",
-                      }}
+                      onPress={() => setSubPage("transfers")}
+                      style={{ flex: 1, paddingVertical: 11, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center" }}
                     >
-                      <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>سوق الانتقالات</Text>
+                      <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>اختيار من الخطة</Text>
                     </Pressable>
                   </View>
                 </GlassCard>
               ) : (
-                <>
-                  <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14 }}>
-                      ملعب الجولة {gwBoard?.selectedGw ?? 1} · الدكة ({gwCalc.benchPoints} ن)
-                    </Text>
-                    <View style={{ flexDirection: "row-reverse", gap: 6 }}>
-                      {(
-                        [
-                          ["pitch", "الملعب"],
-                          ["list", "القائمة"],
-                        ] as const
-                      ).map(([m, label]) => (
-                        <Pressable
-                          key={m}
-                          onPress={() => setPointsViewMode(m)}
-                          style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 5,
-                            borderRadius: 9,
-                            backgroundColor: pointsViewMode === m ? colors.neon : colors.card,
-                            borderWidth: 1,
-                            borderColor: pointsViewMode === m ? colors.neon : colors.cardBorder,
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: pointsViewMode === m ? colors.onAccent : colors.ink,
-                              fontFamily: fonts.bold,
-                              fontSize: 11,
-                            }}
-                          >
-                            {label}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-
-                  {pointsViewMode === "pitch" ? (
-                    <>
-                      <MobileTacticalPitch
-                        starters={finalLineupPlayers}
-                        captainId={gwCalc.effectiveCaptainId || captainId}
-                        viceId={viceId}
-                        captainMultiplier={chip === "triple_captain" ? 3 : 2}
-                        getPlayerPoints={(pid) => (isUpcomingGw ? 0 : gwPlayersMap[pid]?.points ?? 0)}
-                        badgeLabel={`GW ${gwBoard?.selectedGw ?? 1}`}
-                      />
-
-                      {/* Bench Strip */}
-                      {finalBenchPlayers.length > 0 ? (
-                        <View
-                          style={{
-                            padding: 12,
-                            borderRadius: 15,
-                            backgroundColor: colors.card,
-                            borderWidth: 1,
-                            borderColor: chip === "bench_boost" ? colors.neon : colors.cardBorder,
-                            gap: 8,
-                          }}
-                        >
-                          <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }}>
-                            دكة البدلاء ({finalBenchPlayers.length})
-                            {chip === "bench_boost" ? " · تعزيز الدكة مُفعّل ✓" : ""}
-                          </Text>
-                          <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 6 }}>
-                            {finalBenchPlayers.map((p, idx) => {
-                              const pts = isUpcomingGw ? 0 : gwPlayersMap[p.id]?.points ?? 0;
-                              return (
-                                <View
-                                  key={p.id}
-                                  style={{
-                                    flex: 1,
-                                    minWidth: "46%",
-                                    padding: 9,
-                                    borderRadius: 11,
-                                    backgroundColor: colors.surface,
-                                    flexDirection: "row-reverse",
-                                    justifyContent: "space-between",
-                                    alignItems: "center",
-                                  }}
-                                >
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 11.5, textAlign: "right" }} numberOfLines={1}>
-                                      {p.name}
-                                    </Text>
-                                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 9.5, textAlign: "right" }}>
-                                      {p.position === "GK" ? "حارس بديل" : `بديل #${idx + 1}`} · {p.clubName}
-                                    </Text>
-                                  </View>
-                                  <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12 }}>{pts} ن</Text>
-                                </View>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      ) : null}
-                    </>
-                  ) : (
-                    <View style={{ gap: 8 }}>
-                      {[...finalLineupPlayers, ...finalBenchPlayers].map((p) => {
-                        const isStarter = finalLineupPlayers.some((s) => s.id === p.id);
-                        const isCap = (gwCalc.effectiveCaptainId || captainId) === p.id;
-                        const raw = isUpcomingGw ? 0 : gwPlayersMap[p.id]?.points ?? 0;
-                        const shown = isStarter && isCap ? raw * (chip === "triple_captain" ? 3 : 2) : raw;
-                        return (
-                          <View
-                            key={p.id}
-                            style={{
-                              padding: 12,
-                              borderRadius: 13,
-                              backgroundColor: colors.card,
-                              borderWidth: 1,
-                              borderColor: isCap ? colors.gold : colors.cardBorder,
-                              flexDirection: "row-reverse",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                            }}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>
-                                {p.name} {isCap ? "(C)" : ""}
-                              </Text>
-                              <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
-                                {POS_AR[p.position]} · {p.clubName} · {isStarter ? "أساسي" : "بديل"}
-                              </Text>
-                            </View>
-                            <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, backgroundColor: colors.scoreBox }}>
-                              <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 13 }}>{shown} ن</Text>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </>
+                <MobileStadiumPitch
+                  mode="points"
+                  starters={finalLineupPlayers}
+                  benchPlayers={finalBenchPlayers}
+                  captainId={gwCalc.effectiveCaptainId || captainId}
+                  viceId={viceId}
+                  captainMultiplier={chip === "triple_captain" ? 3 : 2}
+                  activeChip={chip}
+                  getPlayerPoints={(pid) => (isUpcomingGw ? 0 : gwPlayersMap[pid]?.points ?? 0)}
+                  badgeLabel={`GW ${gwBoard?.selectedGw ?? 1} · ${myGwNetPoints} PTS`}
+                  fullHeight
+                />
               )}
             </View>
           )}
 
-          {/* TAB 2: SQUAD MANAGEMENT (C / V / Auto-Pick / Remove) */}
-          {!loading && tab === "squad" && (
+          {/* ===============================================================
+              SUB-PAGE 2: DEDICATED PICK TEAM PITCH (1-CLICK SUBS + C/V + HORIZONTAL BENCH)
+             =============================================================== */}
+          {!loading && subPage === "pick" && (
             <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+              <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <Pressable
                   onPress={autoPick}
                   style={{
                     flex: 1,
-                    paddingVertical: 10,
-                    borderRadius: 12,
+                    paddingVertical: 9,
+                    borderRadius: 11,
                     backgroundColor: "rgba(241,199,102,0.16)",
                     borderWidth: 1,
                     borderColor: colors.gold,
                     alignItems: "center",
                   }}
                 >
-                  <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 12 }}>
-                    ⚡ اختيار تلقائي (15 لاعب)
-                  </Text>
+                  <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 11.5 }}>⚡ اختيار تلقائي (15)</Text>
                 </Pressable>
+                <Pressable
+                  onPress={() => setSubPage("transfers")}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 11,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 11.5 }}>الانتقالات ({playerIds.length}/15)</Text>
+                </Pressable>
+              </View>
+
+              {chosen.length === 0 ? (
+                <GlassCard style={{ padding: 20, gap: 10, alignItems: "center" }}>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "center" }}>
+                    ابدأ باختيار 15 لاعباً من صفحة الانتقالات أو بالاختيار التلقائي
+                  </Text>
+                </GlassCard>
+              ) : (
+                <MobileStadiumPitch
+                  mode="pick"
+                  starters={starters}
+                  benchPlayers={benchPlayers}
+                  captainId={captainId}
+                  viceId={viceId}
+                  captainMultiplier={chip === "triple_captain" ? 3 : 2}
+                  activeChip={chip}
+                  selectedSwapId={selectedSwapId}
+                  validSwapTargets={validSwapTargets}
+                  getPlayerPoints={(pid) => (isUpcomingGw ? 0 : gwPlayersMap[pid]?.points ?? 0)}
+                  badgeLabel={`PICK TEAM · ${formationStr}`}
+                  onPlayerPress={handlePickPitchPlayerPress}
+                  fullHeight
+                />
+              )}
+            </View>
+          )}
+
+          {/* ===============================================================
+              SUB-PAGE 3: FULL-SCREEN PITCH-ONLY TRANSFERS!
+              Tap ANY empty (+) slot -> opens Player Picker Modal -> Pick -> Auto-Closes back to Pitch!
+             =============================================================== */}
+          {!loading && subPage === "transfers" && (
+            <View style={{ gap: 10 }}>
+              {/* Compact Budget + Actions Strip */}
+              <View style={{ flexDirection: "row-reverse", gap: 6, alignItems: "center" }}>
                 <View
                   style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
+                    flex: 1,
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
                     borderRadius: 12,
                     backgroundColor: colors.card,
                     borderWidth: 1,
                     borderColor: colors.cardBorder,
-                    justifyContent: "center",
+                    alignItems: "center",
                   }}
                 >
-                  <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 12 }}>
-                    المتبقي: £{remaining.toFixed(1)}m
-                  </Text>
+                  <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5 }}>المتبقي</Text>
+                  <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 15 }}>£{remaining.toFixed(1)}M</Text>
                 </View>
+                <View
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    borderRadius: 12,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5 }}>القائمة</Text>
+                  <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 15 }}>{playerIds.length}/15</Text>
+                </View>
+                <Pressable
+                  onPress={autoPick}
+                  style={{
+                    paddingVertical: 11,
+                    paddingHorizontal: 12,
+                    borderRadius: 12,
+                    backgroundColor: colors.neon,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11.5 }}>⚡ تلقائي</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setPlayerIds([]);
+                    setStarterIds([]);
+                    setCaptainId(null);
+                    setViceId(null);
+                    void persistLocalDraft([], [], null, null, null);
+                  }}
+                  style={{
+                    paddingVertical: 11,
+                    paddingHorizontal: 10,
+                    borderRadius: 12,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                  }}
+                >
+                  <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 11 }}>مسح</Text>
+                </Pressable>
               </View>
 
-              {chosen.map((p) => {
-                const isCap = captainId === p.id;
-                const isVice = viceId === p.id;
-                const isStarter = starterIds.includes(p.id);
-                const gwPts = isUpcomingGw ? 0 : gwPlayersMap[p.id]?.points ?? 0;
+              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "center" }}>
+                اضغط على أي مركز فاضي (+) على الخطة لاختيار اللاعب — وبمجرد اختياره هتتقفل تلقائي وترجع للخطة
+              </Text>
 
-                return (
-                  <View
-                    key={p.id}
-                    style={{
-                      padding: 12,
-                      borderRadius: 14,
-                      backgroundColor: colors.card,
-                      borderWidth: 1,
-                      borderColor: isCap ? colors.gold : colors.cardBorder,
-                      flexDirection: "row-reverse",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
-                        <Text style={{ color: POS_COLOR[p.position], fontFamily: fonts.extra, fontSize: 10 }}>
-                          {POS_AR[p.position]}
-                        </Text>
-                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }} numberOfLines={1}>
-                          {p.name}
-                        </Text>
-                        {isCap ? <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 11 }}>(C)</Text> : null}
-                        {isVice ? <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 11 }}>(V)</Text> : null}
-                      </View>
-                      <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
-                        {p.clubName} · £{(p.priceTenths / 10).toFixed(1)}m · {isStarter ? "أساسي" : "دكة"} · الجولة: {gwPts} ن
-                      </Text>
-                    </View>
-
-                    <View style={{ flexDirection: "row-reverse", gap: 6 }}>
-                      <Pressable
-                        onPress={() => {
-                          setCaptainId(p.id);
-                          if (viceId === p.id) setViceId(null);
-                        }}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          backgroundColor: isCap ? colors.gold : colors.surfaceStrong,
-                        }}
-                      >
-                        <Text style={{ color: isCap ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>
-                          C
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setViceId(p.id);
-                          if (captainId === p.id) setCaptainId(null);
-                        }}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          backgroundColor: isVice ? colors.neon : colors.surfaceStrong,
-                        }}
-                      >
-                        <Text style={{ color: isVice ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11 }}>
-                          V
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        onPress={() => togglePlayer(p)}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 5,
-                          borderRadius: 8,
-                          backgroundColor: colors.dangerSoft,
-                        }}
-                      >
-                        <Ionicons name="trash-outline" size={14} color={colors.danger} />
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {/* TAB 3: TRANSFERS MARKET */}
-          {!loading && tab === "transfers" && (
-            <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 13 }}>
-                  المتبقي: £{remaining.toFixed(1)}m
-                </Text>
-                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 12 }}>
-                  القائمة: {playerIds.length}/15 · خصم الانتقالات: {transferHit > 0 ? `-${transferHit}` : "0"}
-                </Text>
-              </View>
-
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="ابحث عن لاعب أو نادي..."
-                placeholderTextColor={colors.muted}
-                style={{
-                  height: 42,
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  backgroundColor: colors.card,
-                  borderWidth: 1,
-                  borderColor: colors.cardBorder,
-                  color: colors.ink,
-                  fontFamily: fonts.regular,
-                  textAlign: "right",
+              {/* FULL-SCREEN PITCH ONLY! */}
+              <MobileStadiumPitch
+                mode="transfers"
+                starters={starters}
+                allChosen={chosen}
+                getPlayerPoints={(pid) => seasonPointsMap[pid]?.points ?? 0}
+                badgeLabel={`TRANSFERS · ${playerIds.length}/15 SQUAD`}
+                onSlotPlusPress={(pos) => openPickerForPosition(pos)}
+                onPlayerPress={(item) => {
+                  const full = byId.get(item.id);
+                  if (full) setActionPlayer(full);
                 }}
+                onRemovePlayer={removePlayerById}
+                fullHeight
               />
-              <View style={{ flexDirection: "row-reverse", gap: 6 }}>
-                {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((pos) => (
-                  <Pressable
-                    key={pos}
-                    onPress={() => setPosFilter(pos)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 7,
-                      borderRadius: 9,
-                      backgroundColor: posFilter === pos ? colors.neon : colors.card,
-                      borderWidth: 1,
-                      borderColor: posFilter === pos ? colors.neon : colors.cardBorder,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: posFilter === pos ? colors.onAccent : colors.ink,
-                        fontFamily: fonts.bold,
-                        fontSize: 11,
-                      }}
-                    >
-                      {POS_AR[pos]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
 
-              {marketList.map((p) => {
-                const inSquad = playerIds.includes(p.id);
-                const pts = seasonPointsMap[p.id]?.points;
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => togglePlayer(p)}
-                    style={{
-                      padding: 12,
-                      borderRadius: 14,
-                      backgroundColor: colors.card,
-                      borderWidth: 1,
-                      borderColor: inSquad ? colors.neon : colors.cardBorder,
-                      flexDirection: "row-reverse",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>
-                        {p.name}
-                      </Text>
-                      <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
-                        {POS_AR[p.position]} · {p.clubName} · £{(p.priceTenths / 10).toFixed(1)}m ·{" "}
-                        {pts != null ? `الموسم: ${pts} ن` : "—"}
-                      </Text>
-                    </View>
-                    <View
+              {/* Quick Position Counter Chips (also open the picker!) */}
+              <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+                {(["GK", "DEF", "MID", "FWD"] as Position[]).map((pos) => {
+                  const cnt = chosen.filter((p) => p.position === pos).length;
+                  return (
+                    <Pressable
+                      key={pos}
+                      onPress={() => openPickerForPosition(pos)}
                       style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 9,
-                        backgroundColor: inSquad ? colors.dangerSoft : colors.scoreBox,
+                        flex: 1,
+                        paddingVertical: 8,
+                        borderRadius: 11,
+                        backgroundColor: cnt >= QUOTAS[pos] ? colors.scoreBox : colors.card,
+                        borderWidth: 1,
+                        borderColor: cnt >= QUOTAS[pos] ? colors.neon : colors.cardBorder,
+                        alignItems: "center",
                       }}
                     >
-                      <Text
-                        style={{
-                          color: inSquad ? colors.danger : colors.neon,
-                          fontFamily: fonts.extra,
-                          fontSize: 11,
-                        }}
-                      >
-                        {inSquad ? "إزالة" : "+ ضم"}
+                      <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>+ {POS_AR[pos]}</Text>
+                      <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12 }}>
+                        {cnt}/{QUOTAS[pos]}
                       </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           )}
 
-          {/* TAB 4: CHIPS */}
-          {!loading && tab === "chips" && (
+          {/* ===============================================================
+              SUB-PAGE 4: FPL CHIPS
+             =============================================================== */}
+          {!loading && subPage === "chips" && (
             <View style={{ gap: 10 }}>
               {(
                 [
@@ -2057,19 +2502,19 @@ export default function FantasyScreen() {
                     key={cid}
                     onPress={() => setChip(active ? "none" : cid)}
                     style={{
-                      padding: 14,
-                      borderRadius: 15,
+                      padding: 15,
+                      borderRadius: 16,
                       backgroundColor: colors.card,
                       borderWidth: 1.5,
                       borderColor: active ? colors.gold : colors.cardBorder,
-                      gap: 4,
+                      gap: 5,
                     }}
                   >
                     <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                       <Text style={{ color: active ? colors.gold : colors.ink, fontFamily: fonts.extra, fontSize: 14 }}>
                         {title}
                       </Text>
-                      <Text style={{ color: active ? colors.neon : colors.muted, fontFamily: fonts.bold, fontSize: 11 }}>
+                      <Text style={{ color: active ? colors.neon : colors.muted, fontFamily: fonts.bold, fontSize: 11.5 }}>
                         {active ? "مفعّلة ✓" : "تفعيل"}
                       </Text>
                     </View>
@@ -2084,23 +2529,326 @@ export default function FantasyScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      {/* CLICKABLE TOP SQUAD / HIGHEST POINTS IN GAMEWEEK MODAL */}
+      {/* =====================================================================
+          AUTO-CLOSE PLAYER PICKER MODAL (Opens when tapping any + slot on Pitch!)
+         ===================================================================== */}
+      <Modal
+        visible={pickerOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPickerOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "flex-end" }}>
+          <View
+            style={{
+              height: "88%",
+              backgroundColor: colors.modalBg,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              borderWidth: 1,
+              borderColor: colors.cardBorder,
+              padding: 14,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
+              <View>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16, textAlign: "right" }}>
+                  {posFilter === "ALL" ? `اختيار لاعب · ${activeComp.name}` : `اختيار ${POS_AR[posFilter]} (${chosen.filter((x) => x.position === posFilter).length}/${QUOTAS[posFilter]})`}
+                </Text>
+                <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 11.5, textAlign: "right" }}>
+                  المتبقي: £{remaining.toFixed(1)}M · اضغط على اللاعب ليُضاف وتعود للخطة تلقائياً
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setPickerOpen(false)}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  backgroundColor: colors.surfaceStrong,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons name="close" size={18} color={colors.ink} />
+              </Pressable>
+            </View>
+
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="ابحث عن لاعب أو نادي..."
+              placeholderTextColor={colors.muted}
+              style={{
+                height: 42,
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+                color: colors.ink,
+                fontFamily: fonts.regular,
+                textAlign: "right",
+              }}
+            />
+
+            <View style={{ flexDirection: "row-reverse", gap: 6 }}>
+              {(["ALL", "GK", "DEF", "MID", "FWD"] as const).map((pos) => (
+                <Pressable
+                  key={pos}
+                  onPress={() => setPosFilter(pos)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 7,
+                    borderRadius: 9,
+                    backgroundColor: posFilter === pos ? colors.neon : colors.card,
+                    borderWidth: 1,
+                    borderColor: posFilter === pos ? colors.neon : colors.cardBorder,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: posFilter === pos ? colors.onAccent : colors.ink,
+                      fontFamily: fonts.bold,
+                      fontSize: 11,
+                    }}
+                  >
+                    {POS_AR[pos]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 20 }}>
+              {marketList.map((p) => {
+                const inSquad = playerIds.includes(p.id);
+                const pts = seasonPointsMap[p.id]?.points;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => pickPlayerAndClose(p)}
+                    style={{
+                      padding: 11,
+                      borderRadius: 14,
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: inSquad ? colors.neon : colors.cardBorder,
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <MobilePlayerPortrait
+                      name={p.name}
+                      photo={p.photo}
+                      clubLogo={p.clubLogo}
+                      position={p.position}
+                      size={42}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "right" }} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                      <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                        {POS_AR[p.position]} · {p.clubName} · £{(p.priceTenths / 10).toFixed(1)}M ·{" "}
+                        {pts != null ? `${pts} ن` : "0 ن"}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderRadius: 9,
+                        backgroundColor: inSquad ? colors.dangerSoft : colors.scoreBox,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: inSquad ? colors.danger : colors.neon,
+                          fontFamily: fonts.extra,
+                          fontSize: 11,
+                        }}
+                      >
+                        {inSquad ? "إزالة" : "+ اختيار"}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* =====================================================================
+          PLAYER QUICK ACTION SHEET (Swap with Bench / Set Captain C / Set Vice V / Remove)
+         ===================================================================== */}
+      <Modal
+        visible={Boolean(actionPlayer)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setActionPlayer(null)}
+      >
+        <Pressable
+          onPress={() => setActionPlayer(null)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}
+        >
+          {actionPlayer ? (
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={{
+                backgroundColor: colors.modalBg,
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+                padding: 18,
+                gap: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12 }}>
+                <MobilePlayerPortrait
+                  name={actionPlayer.name}
+                  photo={actionPlayer.photo}
+                  clubLogo={actionPlayer.clubLogo}
+                  position={actionPlayer.position}
+                  size={52}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16, textAlign: "right" }}>
+                    {actionPlayer.name}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, textAlign: "right" }}>
+                    {POS_AR[actionPlayer.position]} · {actionPlayer.clubName} · £{(actionPlayer.priceTenths / 10).toFixed(1)}M
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                {subPage === "pick" ? (
+                  <>
+                    <Pressable
+                      onPress={() => {
+                        setSelectedSwapId(actionPlayer.id);
+                        setActionPlayer(null);
+                        setMsg(`اختر لاعباً مظلّلاً بالأخضر لتبديله مع ${actionPlayer.name}`);
+                      }}
+                      style={{
+                        paddingVertical: 12,
+                        borderRadius: 12,
+                        backgroundColor: colors.neon,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13 }}>
+                        ⇄ تبديل مع {starterIds.includes(actionPlayer.id) ? "الدكة" : "الأساسيين"}
+                      </Text>
+                    </Pressable>
+
+                    {starterIds.includes(actionPlayer.id) ? (
+                      <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+                        <Pressable
+                          onPress={() => {
+                            setCaptainId(actionPlayer.id);
+                            if (viceId === actionPlayer.id) setViceId(null);
+                            void persistLocalDraft(playerIds, starterIds, actionPlayer.id, viceId === actionPlayer.id ? null : viceId, baselineIds);
+                            setActionPlayer(null);
+                          }}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 11,
+                            borderRadius: 12,
+                            backgroundColor: "rgba(241,199,102,0.2)",
+                            borderWidth: 1,
+                            borderColor: colors.gold,
+                            alignItems: "center",
+                          }}
+                        >
+                          <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 12.5 }}>تعيين كابتن (C)</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setViceId(actionPlayer.id);
+                            if (captainId === actionPlayer.id) setCaptainId(null);
+                            void persistLocalDraft(playerIds, starterIds, captainId === actionPlayer.id ? null : captainId, actionPlayer.id, baselineIds);
+                            setActionPlayer(null);
+                          }}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 11,
+                            borderRadius: 12,
+                            backgroundColor: "rgba(56,189,248,0.18)",
+                            borderWidth: 1,
+                            borderColor: "#38BDF8",
+                            alignItems: "center",
+                          }}
+                        >
+                          <Text style={{ color: "#38BDF8", fontFamily: fonts.extra, fontSize: 12.5 }}>نائب كابتن (V)</Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </>
+                ) : (
+                  <Pressable
+                    onPress={() => {
+                      const pos = actionPlayer.position;
+                      removePlayerById(actionPlayer.id);
+                      setActionPlayer(null);
+                      openPickerForPosition(pos);
+                    }}
+                    style={{
+                      paddingVertical: 12,
+                      borderRadius: 12,
+                      backgroundColor: colors.neon,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 13 }}>
+                      ⇄ استبدال بلاعب آخر ({POS_AR[actionPlayer.position]})
+                    </Text>
+                  </Pressable>
+                )}
+
+                <Pressable
+                  onPress={() => {
+                    removePlayerById(actionPlayer.id);
+                    setActionPlayer(null);
+                  }}
+                  style={{
+                    paddingVertical: 11,
+                    borderRadius: 12,
+                    backgroundColor: colors.dangerSoft,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: colors.danger, fontFamily: fonts.extra, fontSize: 12.5 }}>إزالة من التشكيلة</Text>
+                </Pressable>
+              </View>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Modal>
+
+      {/* =====================================================================
+          CLICKABLE TOP SQUAD / HIGHEST POINTS IN GAMEWEEK MODAL
+         ===================================================================== */}
       <Modal
         visible={showTopSquadModal && Boolean(topSquad)}
         animationType="slide"
         transparent
         onRequestClose={() => setShowTopSquadModal(false)}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "flex-end" }}>
           <View
             style={{
-              maxHeight: "90%",
+              maxHeight: "92%",
               backgroundColor: colors.modalBg,
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               borderWidth: 1,
               borderColor: colors.cardBorder,
-              padding: 16,
+              padding: 14,
             }}
           >
             {topSquad ? (
@@ -2110,7 +2858,7 @@ export default function FantasyScreen() {
                     <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 11, textAlign: "right" }}>
                       أعلى تشكيلة · الجولة {gwBoard?.selectedGw ?? 1} · خطة {topSquad.formation}
                     </Text>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 17, textAlign: "right" }}>
+                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 16.5, textAlign: "right" }}>
                       {topSquad.managerName}
                     </Text>
                   </View>
@@ -2146,46 +2894,20 @@ export default function FantasyScreen() {
                   </View>
                 </View>
 
-                <MobileTacticalPitch
+                <MobileStadiumPitch
+                  mode="points"
                   starters={topSquad.starters}
+                  benchPlayers={topSquad.bench}
                   captainId={topSquad.captainId}
                   captainMultiplier={2}
                   getPlayerPoints={(pid) => {
-                    const found = topSquad.starters.find((x: FantasyTopSquadPlayer) => x.id === pid);
+                    const found = [...topSquad.starters, ...topSquad.bench].find(
+                      (x: FantasyTopSquadPlayer) => x.id === pid
+                    );
                     return found ? found.gwPoints : 0;
                   }}
                   badgeLabel={`HIGHEST GW${gwBoard?.selectedGw ?? 1} · ${topSquad.formation}`}
                 />
-
-                {topSquad.bench.length > 0 ? (
-                  <View
-                    style={{
-                      padding: 12,
-                      borderRadius: 14,
-                      backgroundColor: colors.card,
-                      borderWidth: 1,
-                      borderColor: colors.cardBorder,
-                      gap: 8,
-                    }}
-                  >
-                    <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }}>
-                      بدلاء أعلى تشكيلة
-                    </Text>
-                    {topSquad.bench.map((b) => (
-                      <View
-                        key={b.id}
-                        style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}
-                      >
-                        <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>
-                          {b.name} ({POS_AR[b.position]})
-                        </Text>
-                        <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12 }}>
-                          {b.gwPoints} ن
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
 
                 {gwBoard && gwBoard.managerScores.length > 0 ? (
                   <View
