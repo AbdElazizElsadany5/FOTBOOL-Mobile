@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, RefreshControl } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
 import GlassCard from "@/components/GlassCard";
+import SmartCrest from "@/components/SmartCrest";
 import { useAppStore } from "@/store/useAppStore";
 import { showLocalSystemNotification } from "@/services/backgroundAlerts";
 import { cairoDateOffset, mobileMatchesApi, type UnifiedMatch } from "@/services/api";
@@ -26,19 +28,42 @@ type StoredPrediction = {
   actualHomeScore?: number | null;
   actualAwayScore?: number | null;
   pointsAwarded?: number;
+  gradedAt?: string;
 };
+
+type LiveMatchStatus = {
+  homeScore: number;
+  awayScore: number;
+  clockLabel: string | null;
+  status: string;
+};
+
+function formatKickoffClock(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  try {
+    return new Date(ts).toLocaleTimeString("ar-EG", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return "";
+  }
+}
 
 export default function PredictionsScreen() {
   const user = useAppStore((s) => s.user);
   const token = useAppStore((s) => s.token);
   const serverOrigin = useAppStore((s) => s.serverOrigin);
+  const refreshProfile = useAppStore((s) => s.refreshProfile);
   const userKey = token ? user?.email || user?.name || "member" : "guest";
   const storageKey = `@fotbool_predictions_v3:${userKey}`;
 
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
   const [matches, setMatches] = useState<UnifiedMatch[]>([]);
   const [preds, setPreds] = useState<Record<string, StoredPrediction>>({});
-  const [stats, setStats] = useState({ totalPoints: 0, correctCount: 0, exactCount: 0, wrongCount: 0 });
+  const [liveStatuses, setLiveStatuses] = useState<Record<string, LiveMatchStatus>>({});
   const [exactDrafts, setExactDrafts] = useState<Record<string, { open: boolean; h: number; a: number }>>({});
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -52,63 +77,120 @@ export default function PredictionsScreen() {
         const headers: Record<string, string> = {};
         if (token) headers.Authorization = `Bearer ${token}`;
 
-        const [m0, m1, savedRaw, remoteRes] = await Promise.all([
+        // Read local AsyncStorage predictions FIRST so any pending picks trapped locally are synced & graded immediately
+        const savedRaw = await AsyncStorage.getItem(storageKey).catch(() => null);
+        let localPreds: Record<string, StoredPrediction> = {};
+        if (savedRaw) {
+          try {
+            const p = JSON.parse(savedRaw);
+            if (p?.predictions && typeof p.predictions === "object") {
+              localPreds = p.predictions;
+            } else if (p && typeof p === "object" && !Array.isArray(p)) {
+              localPreds = p;
+            }
+          } catch {}
+        }
+        if (Object.keys(localPreds).length > 0) {
+          setPreds((prev) => (Object.keys(prev).length ? prev : localPreds));
+        }
+
+        const hasLocal = Object.keys(localPreds).length > 0;
+        const remotePromise = hasLocal
+          ? fetch(`${serverOrigin}/api/predictions`, {
+              method: "PUT",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ user: userKey, predictions: localPreds }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : fetch(`${serverOrigin}/api/predictions?user=${encodeURIComponent(userKey)}`, { headers })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null);
+
+        const [m0, m1, remoteRes] = await Promise.all([
           mobileMatchesApi.getUnified({ date: cairoDateOffset(0), league: "all", status: "upcoming" }).catch(() => null),
           mobileMatchesApi.getUnified({ date: cairoDateOffset(1), league: "all", status: "upcoming" }).catch(() => null),
-          AsyncStorage.getItem(storageKey).catch(() => null),
-          fetch(`${serverOrigin}/api/predictions?user=${encodeURIComponent(userKey)}`, { headers })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null),
+          remotePromise,
         ]);
 
         const now = Date.now() - 10 * 60_000;
         const combined = [...(m0?.matches || []), ...(m1?.matches || [])]
           .filter((m) => m.state === "upcoming" && Date.parse(m.kickoff) > now)
-          .slice(0, 30);
+          .slice(0, 35);
         setMatches(combined);
 
-        let localPreds: Record<string, StoredPrediction> = {};
-        if (savedRaw) {
-          try {
-            const p = JSON.parse(savedRaw);
-            if (p && typeof p === "object") localPreds = p;
-          } catch {}
+        const merged: Record<string, StoredPrediction> = { ...localPreds };
+        if (remoteRes?.predictions && typeof remoteRes.predictions === "object") {
+          for (const [k, sv] of Object.entries(remoteRes.predictions as Record<string, StoredPrediction>)) {
+            const cur = merged[k];
+            if (!cur || sv.status !== "pending" || sv.savedAt >= cur.savedAt) {
+              merged[k] = sv;
+            }
+          }
         }
-
-        const merged = { ...localPreds, ...(remoteRes?.predictions || {}) };
         setPreds(merged);
         void AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => {});
 
-        if (remoteRes) {
-          setStats({
-            totalPoints: Number(remoteRes.totalPoints || 0),
-            correctCount: Number(remoteRes.correctCount || 0),
-            exactCount: Number(remoteRes.exactCount || 0),
-            wrongCount: Number(remoteRes.wrongCount || 0),
-          });
-          if (Array.isArray(remoteRes.newlyGraded) && remoteRes.newlyGraded.length > 0) {
-            const g = remoteRes.newlyGraded[0] as StoredPrediction;
-            const title =
-              g.status === "exact"
+        if (remoteRes?.liveStatuses && typeof remoteRes.liveStatuses === "object") {
+          setLiveStatuses(remoteRes.liveStatuses as Record<string, LiveMatchStatus>);
+        }
+
+        const newlyGraded: StoredPrediction[] = Array.isArray(remoteRes?.newlyGraded) ? remoteRes.newlyGraded : [];
+        if (newlyGraded.length > 0) {
+          const g = newlyGraded[0];
+          const totalWon = newlyGraded.reduce((sum, item) => sum + Number(item.pointsAwarded || 0), 0);
+          const title =
+            newlyGraded.length > 1
+              ? `🏆 تم تصحيح ${newlyGraded.length} توقعات! ${totalWon > 0 ? `+${totalWon} XP` : ""}`
+              : g.status === "exact"
                 ? `🎯 نتيجة مطابقة! كسبت +${g.pointsAwarded ?? 25} XP`
                 : g.status === "correct"
                   ? `✅ توقعك صح! كسبت +${g.pointsAwarded ?? 10} XP`
                   : "❌ انتهت المباراة · حظ أوفر";
-            const body = `${g.homeName} ${g.actualHomeScore ?? 0} - ${g.actualAwayScore ?? 0} ${g.awayName}`;
-            void showLocalSystemNotification(title, body, { data: { screen: "MatchDetail", matchId: g.matchId } });
+          const body = `${g.homeName} ${g.actualHomeScore ?? 0} - ${g.actualAwayScore ?? 0} ${g.awayName}`;
+          setNotice(`${title} (${body})`);
+          void showLocalSystemNotification(title, body, { data: { screen: "Predictions", matchId: g.matchId } });
+          if (totalWon > 0 && token) {
+            void refreshProfile();
           }
+        } else if (isRefresh) {
+          setNotice("✓ تم تحديث حالة التوقعات والنتائج");
         }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [serverOrigin, storageKey, token, userKey]
+    [refreshProfile, serverOrigin, storageKey, token, userKey]
   );
 
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  const stats = useMemo(() => {
+    let totalPoints = 0;
+    let correctCount = 0;
+    let exactCount = 0;
+    let wrongCount = 0;
+    for (const p of Object.values(preds)) {
+      if (p.status === "exact") {
+        exactCount++;
+        totalPoints += p.pointsAwarded ?? 25;
+      } else if (p.status === "correct") {
+        correctCount++;
+        totalPoints += p.pointsAwarded ?? 10;
+      } else if (p.status === "wrong") {
+        wrongCount++;
+      }
+    }
+    return { totalPoints, correctCount, exactCount, wrongCount };
+  }, [preds]);
+
+  const pendingCount = useMemo(
+    () => Object.values(preds).filter((p) => p.status === "pending").length,
+    [preds]
+  );
 
   const submitPick = async (
     m: UnifiedMatch,
@@ -138,21 +220,46 @@ export default function PredictionsScreen() {
 
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
-    fetch(`${serverOrigin}/api/predictions`, {
-      method: "POST",
+    try {
+      const res = await fetch(`${serverOrigin}/api/predictions`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          user: userKey,
+          matchId: m.id,
+          pick,
+          homeScore: exact ? exact.h : null,
+          awayScore: exact ? exact.a : null,
+          useExactScore,
+          homeName: m.home.name,
+          awayName: m.away.name,
+          leagueName: m.league.name,
+          kickoff: m.kickoff,
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d?.predictions && typeof d.predictions === "object") {
+          setPreds((prev) => {
+            const merged = { ...prev, ...d.predictions };
+            void AsyncStorage.setItem(storageKey, JSON.stringify(merged)).catch(() => {});
+            return merged;
+          });
+        }
+      }
+    } catch {}
+  };
+
+  const deletePick = (matchId: string) => {
+    const next = { ...preds };
+    delete next[matchId];
+    setPreds(next);
+    void AsyncStorage.setItem(storageKey, JSON.stringify(next)).catch(() => {});
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    fetch(`${serverOrigin}/api/predictions?user=${encodeURIComponent(userKey)}&matchId=${encodeURIComponent(matchId)}`, {
+      method: "DELETE",
       headers,
-      body: JSON.stringify({
-        user: userKey,
-        matchId: m.id,
-        pick,
-        homeScore: exact ? exact.h : null,
-        awayScore: exact ? exact.a : null,
-        useExactScore,
-        homeName: m.home.name,
-        awayName: m.away.name,
-        leagueName: m.league.name,
-        kickoff: m.kickoff,
-      }),
     }).catch(() => {});
   };
 
@@ -165,7 +272,17 @@ export default function PredictionsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="gold" />
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScreenTopBar title="مركز التوقعات" />
+        <ScreenTopBar
+          title="مركز التوقعات"
+          actions={[
+            {
+              icon: "refresh",
+              onPress: () => void load(true),
+              active: refreshing,
+              activeColor: colors.neon,
+            },
+          ]}
+        />
 
         {/* Real XP Summary & Mode Tabs */}
         <View style={{ paddingHorizontal: 16, gap: 10, marginBottom: 8 }}>
@@ -198,9 +315,13 @@ export default function PredictionsScreen() {
             ].map((t) => {
               const active = tab === t.k;
               return (
-                <Pressable
+                <TouchableOpacity
                   key={t.k}
-                  onPress={() => setTab(t.k)}
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    setTab(t.k);
+                    if (t.k === "history" && pendingCount > 0) void load(true);
+                  }}
                   style={{
                     flex: 1,
                     paddingVertical: 10,
@@ -211,10 +332,10 @@ export default function PredictionsScreen() {
                     alignItems: "center",
                   }}
                 >
-                  <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 12 }}>
+                  <Text style={{ color: active ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 12 }}>
                     {t.lbl}
                   </Text>
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -232,53 +353,130 @@ export default function PredictionsScreen() {
                 لم تسجّل أي توقعات بعد. اختر الفائز من المباريات القادمة لبدء جمع النقاط!
               </Text>
             ) : (
-              historyList.map((p) => {
-                const statusColor =
-                  p.status === "exact" || p.status === "correct"
-                    ? colors.neon
-                    : p.status === "wrong"
-                      ? "#F87171"
-                      : colors.gold;
-                const statusLabel =
-                  p.status === "exact"
-                    ? `🎯 نتيجة مطابقة (+${p.pointsAwarded ?? 25} XP)`
-                    : p.status === "correct"
-                      ? `✅ توقع صحيح (+${p.pointsAwarded ?? 10} XP)`
-                      : p.status === "wrong"
-                        ? "❌ توقع خاطئ (0 XP)"
-                        : "⏳ بانتظار نهاية المباراة";
-                const pickLabel = p.pick === "home" ? `فوز ${p.homeName}` : p.pick === "away" ? `فوز ${p.awayName}` : "تعادل";
-
-                return (
-                  <GlassCard key={p.matchId} accent={p.status === "exact" || p.status === "correct" ? "neon" : undefined}>
-                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", marginBottom: 8 }}>
-                      <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11 }}>{p.leagueName}</Text>
-                      <Text style={{ color: statusColor, fontFamily: fonts.extra, fontSize: 11 }}>{statusLabel}</Text>
-                    </View>
-                    <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }} numberOfLines={1}>
-                        {p.homeName}
-                      </Text>
-                      <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.06)" }}>
-                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }}>
-                          {p.status !== "pending" && p.actualHomeScore !== null && p.actualAwayScore !== null
-                            ? `${p.actualHomeScore} - ${p.actualAwayScore}`
-                            : p.useExactScore && p.homeScore !== null && p.awayScore !== null
-                              ? `${p.homeScore} - ${p.awayScore}`
-                              : "VS"}
-                        </Text>
-                      </View>
-                      <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "left" }} numberOfLines={1}>
-                        {p.awayName}
-                      </Text>
-                    </View>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 11.5, textAlign: "right", marginTop: 8 }}>
-                      توقعك: {pickLabel}
-                      {p.useExactScore && p.homeScore !== null && p.awayScore !== null ? ` (${p.homeScore}-${p.awayScore})` : ""}
+              <>
+                {pendingCount > 0 ? (
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    onPress={() => void load(true)}
+                    style={{
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 8,
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: colors.cardBorder,
+                    }}
+                  >
+                    <Ionicons name="sync" size={15} color={colors.neon} />
+                    <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>
+                      {refreshing ? "جاري فحص نتائج المباريات..." : `فحص نتائج المباريات المنتهية (${pendingCount} بانتظار التصحيح)`}
                     </Text>
-                  </GlassCard>
-                );
-              })
+                  </TouchableOpacity>
+                ) : null}
+
+                {historyList.map((p) => {
+                  const live = p.status === "pending" ? liveStatuses[p.matchId] : undefined;
+                  const statusColor =
+                    p.status === "exact" || p.status === "correct"
+                      ? colors.neon
+                      : p.status === "wrong" || live
+                        ? colors.danger
+                        : colors.gold;
+                  const statusLabel =
+                    p.status === "exact"
+                      ? `🎯 نتيجة مطابقة (+${p.pointsAwarded ?? 25} XP)`
+                      : p.status === "correct"
+                        ? `✅ توقع صحيح (+${p.pointsAwarded ?? 10} XP)`
+                        : p.status === "wrong"
+                          ? "❌ توقع خاطئ (0 XP)"
+                          : live
+                            ? `🔴 مباشر · ${live.clockLabel || "LIVE"}`
+                            : "⏳ بانتظار نهاية المباراة";
+                  const pickLabel = p.pick === "home" ? `فوز ${p.homeName}` : p.pick === "away" ? `فوز ${p.awayName}` : "تعادل";
+                  const hasActual =
+                    p.status !== "pending" &&
+                    typeof p.actualHomeScore === "number" &&
+                    typeof p.actualAwayScore === "number";
+
+                  return (
+                    <GlassCard key={p.matchId} accent={p.status === "exact" || p.status === "correct" ? "neon" : undefined}>
+                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                        <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11, flex: 1, textAlign: "right" }} numberOfLines={1}>
+                          {p.leagueName}
+                        </Text>
+                        <Text style={{ color: statusColor, fontFamily: fonts.extra, fontSize: 11 }}>{statusLabel}</Text>
+                      </View>
+                      <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: 6 }}>
+                          <SmartCrest name={p.homeName} size={24} />
+                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12, textAlign: "right" }} numberOfLines={1}>
+                            {p.homeName}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: "center" }}>
+                          <View
+                            style={{
+                              paddingHorizontal: 10,
+                              paddingVertical: 4,
+                              borderRadius: 8,
+                              backgroundColor: live ? "rgba(239,68,68,0.16)" : colors.scoreBox,
+                            }}
+                          >
+                            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13 }}>
+                              {hasActual
+                                ? `${p.actualHomeScore} - ${p.actualAwayScore}`
+                                : live
+                                  ? `${live.homeScore} - ${live.awayScore}`
+                                  : p.useExactScore && p.homeScore !== null && p.awayScore !== null
+                                    ? `${p.homeScore} - ${p.awayScore}`
+                                    : "VS"}
+                            </Text>
+                          </View>
+                          {hasActual ? (
+                            <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 9.5, marginTop: 2 }}>
+                              النتيجة النهائية
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <SmartCrest name={p.awayName} size={24} />
+                          <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12, textAlign: "left" }} numberOfLines={1}>
+                            {p.awayName}
+                          </Text>
+                        </View>
+                      </View>
+                      <View
+                        style={{
+                          flexDirection: "row-reverse",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginTop: 10,
+                          paddingTop: 8,
+                          borderTopWidth: 1,
+                          borderTopColor: colors.divider,
+                        }}
+                      >
+                        <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 11.5, textAlign: "right", flex: 1 }}>
+                          توقعك: {pickLabel}
+                          {p.useExactScore && p.homeScore !== null && p.awayScore !== null ? ` (${p.homeScore}-${p.awayScore})` : ""}
+                        </Text>
+                        {p.status === "pending" && !live ? (
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => deletePick(p.matchId)}
+                            style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: "rgba(239,68,68,0.12)" }}
+                          >
+                            <Text style={{ color: colors.danger, fontFamily: fonts.bold, fontSize: 11 }}>حذف</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    </GlassCard>
+                  );
+                })}
+              </>
             )
           ) : matches.length === 0 ? (
             <Text style={{ color: colors.muted, fontFamily: fonts.medium, textAlign: "center", marginTop: 30 }}>
@@ -296,25 +494,37 @@ export default function PredictionsScreen() {
                 const nextVal = Math.max(0, Math.min(15, exact[side] + delta));
                 setExactDrafts((prev) => ({ ...prev, [m.id]: { ...exact, open: true, [side]: nextVal } }));
               };
+              const clock = formatKickoffClock(m.kickoff);
 
               return (
                 <GlassCard key={m.id} accent={saved ? "neon" : undefined}>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11, textAlign: "center", marginBottom: 8 }}>
-                    {m.league.name}
-                  </Text>
+                  <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11 }} numberOfLines={1}>
+                      {m.league.name}
+                    </Text>
+                    {clock ? (
+                      <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 10.5 }}>{clock}</Text>
+                    ) : null}
+                  </View>
 
                   <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-                    <Text numberOfLines={2} style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "center" }}>
-                      {m.home.name}
-                    </Text>
+                    <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                      <SmartCrest uri={m.home.photo} name={m.home.name} size={32} />
+                      <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12, textAlign: "center" }}>
+                        {m.home.name}
+                      </Text>
+                    </View>
                     <Text style={{ color: colors.muted, fontFamily: fonts.extra, fontSize: 14 }}>
                       {saved?.useExactScore && saved.homeScore !== null && saved.awayScore !== null
                         ? `${saved.homeScore} - ${saved.awayScore}`
                         : "0 - 0"}
                     </Text>
-                    <Text numberOfLines={2} style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "center" }}>
-                      {m.away.name}
-                    </Text>
+                    <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                      <SmartCrest uri={m.away.photo} name={m.away.name} size={32} />
+                      <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 12, textAlign: "center" }}>
+                        {m.away.name}
+                      </Text>
+                    </View>
                   </View>
 
                   {/* 1-Tap Winner Buttons (No score required!) */}
@@ -328,8 +538,9 @@ export default function PredictionsScreen() {
                     ).map(([k, lbl]) => {
                       const active = saved?.pick === k;
                       return (
-                        <Pressable
+                        <TouchableOpacity
                           key={k}
+                          activeOpacity={0.82}
                           onPress={() => void submitPick(m, k, null)}
                           style={{
                             flex: k === "draw" ? 0.75 : 1,
@@ -344,43 +555,45 @@ export default function PredictionsScreen() {
                           <Text numberOfLines={1} style={{ color: active ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
                             {lbl}
                           </Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
 
                   {/* Optional Exact Score starting at 0 - 0 */}
                   {!exact.open ? (
-                    <Pressable
+                    <TouchableOpacity
+                      activeOpacity={0.8}
                       onPress={() => setExactDrafts((prev) => ({ ...prev, [m.id]: { open: true, h: 0, a: 0 } }))}
                       style={{ marginTop: 10, alignItems: "center" }}
                     >
                       <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11 }}>
                         + تحديد النتيجة الدقيقة (اختياري · +25 XP)
                       </Text>
-                    </Pressable>
+                    </TouchableOpacity>
                   ) : (
                     <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Pressable onPress={() => adjust("h", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
+                        <TouchableOpacity activeOpacity={0.8} onPress={() => adjust("h", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra }}>-</Text>
-                        </Pressable>
+                        </TouchableOpacity>
                         <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 16, minWidth: 20, textAlign: "center" }}>{exact.h}</Text>
-                        <Pressable onPress={() => adjust("h", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.scoreBox, alignItems: "center", justifyContent: "center" }}>
+                        <TouchableOpacity activeOpacity={0.8} onPress={() => adjust("h", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.scoreBox, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.neon, fontFamily: fonts.extra }}>+</Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       </View>
                       <Text style={{ color: colors.muted, fontFamily: fonts.extra }}>:</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Pressable onPress={() => adjust("a", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
+                        <TouchableOpacity activeOpacity={0.8} onPress={() => adjust("a", -1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.surfaceStrong, alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra }}>-</Text>
-                        </Pressable>
+                        </TouchableOpacity>
                         <Text style={{ color: colors.gold, fontFamily: fonts.extra, fontSize: 16, minWidth: 20, textAlign: "center" }}>{exact.a}</Text>
-                        <Pressable onPress={() => adjust("a", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(216,178,92,0.18)", alignItems: "center", justifyContent: "center" }}>
+                        <TouchableOpacity activeOpacity={0.8} onPress={() => adjust("a", 1)} style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "rgba(216,178,92,0.18)", alignItems: "center", justifyContent: "center" }}>
                           <Text style={{ color: colors.gold, fontFamily: fonts.extra }}>+</Text>
-                        </Pressable>
+                        </TouchableOpacity>
                       </View>
-                      <Pressable
+                      <TouchableOpacity
+                        activeOpacity={0.82}
                         onPress={() => {
                           const inferred: "home" | "draw" | "away" =
                             exact.h > exact.a ? "home" : exact.a > exact.h ? "away" : "draw";
@@ -389,7 +602,7 @@ export default function PredictionsScreen() {
                         style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 9, backgroundColor: colors.neon }}
                       >
                         <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11.5 }}>حفظ</Text>
-                      </Pressable>
+                      </TouchableOpacity>
                     </View>
                   )}
                 </GlassCard>
