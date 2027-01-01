@@ -337,6 +337,7 @@ export default function FantasyScreen() {
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [msg, setMsg] = useState("");
 
   // 1) Admin Fantasy toggle
@@ -490,6 +491,7 @@ export default function FantasyScreen() {
       setBaselineIds(null);
       setCaptainId(null);
       setViceId(null);
+      setHasUnsavedChanges(false);
 
       try {
         const [poolRes, gpRes, gwRes, remoteDraft] = await Promise.all([
@@ -837,6 +839,7 @@ export default function FantasyScreen() {
     setStarterIds(xi);
     setCaptainId(cap);
     setViceId(vice);
+    setHasUnsavedChanges(true);
     void persistLocalDraft(ids, xi, cap, vice, baselineIds);
     const missing = picked.filter((x) => !x.photo).map((x) => x.name);
     if (missing.length > 0) void prefetchFantasyPhotos(missing);
@@ -853,6 +856,7 @@ export default function FantasyScreen() {
       setStarterIds(nextStarters);
       setCaptainId(nextCap);
       setViceId(nextVice);
+      setHasUnsavedChanges(true);
       void persistLocalDraft(nextIds, nextStarters, nextCap, nextVice, baselineIds);
     },
     [playerIds, starterIds, captainId, viceId, baselineIds, activeComp]
@@ -907,6 +911,7 @@ export default function FantasyScreen() {
       setStarterIds(nextStarters);
       setCaptainId(nextCap);
       setViceId(nextVice);
+      setHasUnsavedChanges(true);
       void persistLocalDraft(nextIds, nextStarters, nextCap, nextVice, baselineIds);
       setMsg(`تمت إضافة ${p.name} ✓`);
       setPickerOpen(false);
@@ -945,6 +950,7 @@ export default function FantasyScreen() {
         setCaptainId(nextCap);
         setViceId(nextVice);
         setSelectedSwapId(null);
+        setHasUnsavedChanges(true);
         void persistLocalDraft(playerIds, nextXI, nextCap, nextVice, baselineIds);
         setMsg("تم التبديل بنجاح ✓");
         return;
@@ -969,6 +975,7 @@ export default function FantasyScreen() {
 
     if (!token) {
       if (nextBase && !baselineIds) setBaselineIds(nextBase);
+      setHasUnsavedChanges(false);
       setMsg("تم حفظ التشكيلة محلياً ✓ سجّل الدخول للمزامنة مع الموقع.");
       return;
     }
@@ -985,6 +992,7 @@ export default function FantasyScreen() {
         baselineIds: nextBase,
       });
       if (nextBase && !baselineIds) setBaselineIds(nextBase);
+      setHasUnsavedChanges(false);
       setMsg("تم حفظ تشكيلتك في قاعدة البيانات ومزامنتها مع الموقع ✓");
       const fresh = await mobileFantasyApi.getGameweekBoard(activeComp.id, selectedGw).catch(() => null);
       if (fresh) setGwBoard(fresh);
@@ -1592,10 +1600,11 @@ export default function FantasyScreen() {
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="gold" />
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 128, gap: 11 }} showsVerticalScrollIndicator={false}>
-          {/* Isolated Top Bar */}
-          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <Pressable
+        <ScrollView contentContainerStyle={{ padding: 15, paddingBottom: 128, gap: 14 }} showsVerticalScrollIndicator={false}>
+          {/* Clean, Uncluttered Top Bar — Save button ONLY appears in Pick/Transfers when edits exist! */}
+          <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
               onPress={() => {
                 if (subPage !== "home") {
                   setSubPage("home");
@@ -1610,7 +1619,7 @@ export default function FantasyScreen() {
                 flexDirection: "row-reverse",
                 alignItems: "center",
                 gap: 5,
-                paddingHorizontal: 11,
+                paddingHorizontal: 12,
                 paddingVertical: 8,
                 borderRadius: radius.pill,
                 backgroundColor: colors.card,
@@ -1619,18 +1628,18 @@ export default function FantasyScreen() {
               }}
             >
               <Ionicons name="arrow-forward" size={15} color={colors.neon} />
-              <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 11.5 }}>
+              <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12 }}>
                 {subPage === "home" ? "دورياتي" : "الرئيسية"}
               </Text>
-            </Pressable>
+            </TouchableOpacity>
 
-            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, minWidth: 0 }}>
-              <LeagueCrestBadge id={activeComp.id} size={28} fallbackIcon={activeComp.icon} />
-              <View style={{ flexShrink: 1 }}>
-                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "right" }} numberOfLines={1}>
+            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "flex-start", gap: 9, minWidth: 0 }}>
+              <LeagueCrestBadge id={activeComp.id} size={34} fallbackIcon={activeComp.icon} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 15, textAlign: "right" }} numberOfLines={1}>
                   فانتازي {activeComp.name}
                 </Text>
-                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5, textAlign: "right" }} numberOfLines={1}>
+                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10.5, textAlign: "right" }} numberOfLines={1}>
                   {subPage === "home"
                     ? `موسم ${activeComp.season} · الجولة ${gwBoard?.selectedGw ?? 1}`
                     : subPage === "points"
@@ -1644,20 +1653,23 @@ export default function FantasyScreen() {
               </View>
             </View>
 
-            <Pressable
-              onPress={() => void saveDraft()}
-              disabled={saving}
-              style={{
-                paddingHorizontal: 11,
-                paddingVertical: 7,
-                borderRadius: radius.pill,
-                backgroundColor: colors.neon,
-              }}
-            >
-              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11 }}>
-                {saving ? "..." : "حفظ"}
-              </Text>
-            </Pressable>
+            {(subPage === "pick" || subPage === "transfers") && hasUnsavedChanges ? (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => void saveDraft()}
+                disabled={saving}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: radius.pill,
+                  backgroundColor: colors.neon,
+                }}
+              >
+                <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 12 }}>
+                  {saving ? "..." : "حفظ"}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {msg ? (
@@ -2059,6 +2071,7 @@ export default function FantasyScreen() {
                     setStarterIds([]);
                     setCaptainId(null);
                     setViceId(null);
+                    setHasUnsavedChanges(true);
                     void persistLocalDraft([], [], null, null, null);
                   }}
                   style={{
@@ -2414,6 +2427,7 @@ export default function FantasyScreen() {
                           onPress={() => {
                             setCaptainId(actionPlayer.id);
                             if (viceId === actionPlayer.id) setViceId(null);
+                            setHasUnsavedChanges(true);
                             void persistLocalDraft(
                               playerIds,
                               starterIds,
@@ -2439,6 +2453,7 @@ export default function FantasyScreen() {
                           onPress={() => {
                             setViceId(actionPlayer.id);
                             if (captainId === actionPlayer.id) setCaptainId(null);
+                            setHasUnsavedChanges(true);
                             void persistLocalDraft(
                               playerIds,
                               starterIds,
