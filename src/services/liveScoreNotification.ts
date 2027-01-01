@@ -275,6 +275,8 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
       awayGoals: number;
       minute: string;
       league: string;
+      homeLogo?: string | null;
+      awayLogo?: string | null;
     }> = [];
     const matchById = new Map<string, UnifiedMatch>();
     matches.forEach((m) => matchById.set(m.id, m));
@@ -322,6 +324,8 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
           awayGoals: a,
           minute: minuteStr,
           league: m.league?.name || "FOTBOOL",
+          homeLogo: m.home.photo || null,
+          awayLogo: m.away.photo || null,
         });
 
         nextStickyCards.push({ id: m.id, notifId, title, body, data });

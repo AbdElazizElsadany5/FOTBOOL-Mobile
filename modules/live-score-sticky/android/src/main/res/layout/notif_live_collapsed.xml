@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:paddingTop="2dp"
+  android:paddingBottom="2dp">
+
+  <!-- Top mini header: League + Live Minute -->
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layoutDirection="rtl"
+    android:layout_marginBottom="4dp">
+
+    <TextView
+      android:id="@+id/tv_collapsed_league"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:textColor="@color/fv_notif_text_secondary"
+      android:textSize="11sp"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:gravity="start" />
+
+    <TextView
+      android:id="@+id/tv_collapsed_more"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:textColor="@color/fv_notif_score_text"
+      android:textSize="10.5sp"
+      android:textStyle="bold"
+      android:layout_marginEnd="6dp"
+      android:visibility="gone" />
+
+    <TextView
+      android:id="@+id/tv_collapsed_minute"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:background="@drawable/bg_notif_live_pill"
+      android:paddingStart="7dp"
+      android:paddingEnd="7dp"
+      android:paddingTop="1dp"
+      android:paddingBottom="1dp"
+      android:textColor="@color/fv_notif_live_text"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+  <!-- Main LTR Scoreboard Row (Never reverses score order!) -->
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:layoutDirection="ltr">
+
+    <ImageView
+      android:id="@+id/iv_collapsed_home"
+      android:layout_width="20dp"
+      android:layout_height="20dp"
+      android:scaleType="fitCenter"
+      android:layout_marginEnd="5dp"
+      android:visibility="gone" />
+
+    <TextView
+      android:id="@+id/tv_collapsed_home"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:textColor="@color/fv_notif_text_primary"
+      android:textSize="13sp"
+      android:textStyle="bold"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:gravity="start" />
+
+    <TextView
+      android:id="@+id/tv_collapsed_score"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:background="@drawable/bg_notif_score_pill"
+      android:paddingStart="9dp"
+      android:paddingEnd="9dp"
+      android:paddingTop="2dp"
+      android:paddingBottom="2dp"
+      android:layout_marginStart="6dp"
+      android:layout_marginEnd="6dp"
+      android:textColor="@color/fv_notif_score_text"
+      android:textSize="14sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/tv_collapsed_away"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:textColor="@color/fv_notif_text_primary"
+      android:textSize="13sp"
+      android:textStyle="bold"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:gravity="end" />
+
+    <ImageView
+      android:id="@+id/iv_collapsed_away"
+      android:layout_width="20dp"
+      android:layout_height="20dp"
+      android:scaleType="fitCenter"
+      android:layout_marginStart="5dp"
+      android:visibility="gone" />
+  </LinearLayout>
+</LinearLayout>

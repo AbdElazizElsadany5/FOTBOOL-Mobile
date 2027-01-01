@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Light Notification Shade Palette -->
+  <color name="fv_notif_card_bg">#100B1A12</color>
+  <color name="fv_notif_card_stroke">#1E0B1A12</color>
+  <color name="fv_notif_divider">#1F0B1A12</color>
+  <color name="fv_notif_text_primary">#0B1A12</color>
+  <color name="fv_notif_text_secondary">#4B6155</color>
+  <color name="fv_notif_score_bg">#E4F5EC</color>
+  <color name="fv_notif_score_stroke">#450A7E43</color>
+  <color name="fv_notif_score_text">#0A7E43</color>
+  <color name="fv_notif_live_bg">#FEE2E2</color>
+  <color name="fv_notif_live_text">#DC2626</color>
+</resources>

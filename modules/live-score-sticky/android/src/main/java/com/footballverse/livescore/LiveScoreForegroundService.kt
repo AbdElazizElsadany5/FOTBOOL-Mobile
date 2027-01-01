@@ -86,6 +86,16 @@ class LiveScoreForegroundService : Service() {
       LiveScoreStore.postStickyNotification(this, matches)
     }
 
+    // Warm club crests off the main thread immediately & refresh the custom scoreboard cards
+    Thread {
+      try {
+        if (LiveScoreStore.warmCrestCache(this, matches) && LiveScoreStore.isActive(this)) {
+          val latest = LiveScoreStore.getMatches(this)
+          if (latest.isNotEmpty()) LiveScoreStore.postStickyNotification(this, latest)
+        }
+      } catch (_: Exception) {}
+    }.start()
+
     ensurePollerRunning()
     return START_STICKY
   }
@@ -219,8 +229,12 @@ class LiveScoreForegroundService : Service() {
       val id = m.optString("id", "").trim()
       if (id.isEmpty()) continue
       val state = m.optString("state", "")
-      val homeName = m.optJSONObject("home")?.optString("name", "")?.trim() ?: ""
-      val awayName = m.optJSONObject("away")?.optString("name", "")?.trim() ?: ""
+      val homeObj = m.optJSONObject("home")
+      val awayObj = m.optJSONObject("away")
+      val homeName = homeObj?.optString("name", "")?.trim() ?: ""
+      val awayName = awayObj?.optString("name", "")?.trim() ?: ""
+      val homeLogo = homeObj?.optString("photo", "")?.trim()?.ifEmpty { null }
+      val awayLogo = awayObj?.optString("photo", "")?.trim()?.ifEmpty { null }
       if (homeName.isEmpty() || awayName.isEmpty()) continue
 
       val isTracked = trackedIds.contains(id)
@@ -245,7 +259,7 @@ class LiveScoreForegroundService : Service() {
           else -> "مباشر"
         }
 
-        nextLive.add(LiveMatchItem(id, homeName, awayName, h, a, minuteStr, leagueName))
+        nextLive.add(LiveMatchItem(id, homeName, awayName, h, a, minuteStr, leagueName, homeLogo, awayLogo))
 
         // Goal scored -> fire SEPARATE loud heads-up goal alert with scorer, minute, team & assist!
         if (prev != null && (h > prev.first || a > prev.second)) {
@@ -282,6 +296,7 @@ class LiveScoreForegroundService : Service() {
     if (nextLive.isEmpty()) {
       stopCleanly()
     } else {
+      LiveScoreStore.warmCrestCache(this, nextLive)
       LiveScoreStore.saveState(this, true, LiveScoreStore.serializeMatches(nextLive))
       LiveScoreStore.postStickyNotification(this, nextLive)
     }

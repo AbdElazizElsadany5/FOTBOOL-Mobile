@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Dark Notification Shade Palette (HyperOS / OneUI / Pixel Dark) -->
+  <color name="fv_notif_card_bg">#1AFFFFFF</color>
+  <color name="fv_notif_card_stroke">#24FFFFFF</color>
+  <color name="fv_notif_divider">#26FFFFFF</color>
+  <color name="fv_notif_text_primary">#F4F8F5</color>
+  <color name="fv_notif_text_secondary">#A6BCB0</color>
+  <color name="fv_notif_score_bg">#162B1F</color>
+  <color name="fv_notif_score_stroke">#5539FF88</color>
+  <color name="fv_notif_score_text">#39FF88</color>
+  <color name="fv_notif_live_bg">#381417</color>
+  <color name="fv_notif_live_text">#FF7B7B</color>
+</resources>
