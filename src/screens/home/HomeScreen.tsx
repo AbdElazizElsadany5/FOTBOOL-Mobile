@@ -16,6 +16,7 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import StadiumGlow from "@/components/StadiumGlow";
 import GlassCard from "@/components/GlassCard";
 import SectionHeader from "@/components/SectionHeader";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { loadLocalFavoriteTeams } from "@/services/backgroundAlerts";
@@ -473,11 +474,7 @@ export default function HomeScreen() {
                           {/* League & Status Row */}
                           <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                             <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 6, flex: 1 }}>
-                              {m.league.logo ? (
-                                <Image source={{ uri: m.league.logo }} style={{ width: 16, height: 16, borderRadius: 4 }} resizeMode="contain" />
-                              ) : (
-                                <Ionicons name="trophy-outline" size={13} color={colors.gold} />
-                              )}
+                              <SmartCrest uri={m.league.logo} name={m.league.name} size={18} accentColor={colors.gold} isLeague />
                               <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11, flex: 1, textAlign: "right" }} numberOfLines={1}>
                                 {m.league.name}
                               </Text>
@@ -498,18 +495,18 @@ export default function HomeScreen() {
 
                           {/* Teams with Logos + Score (LTR to prevent reversed score) */}
                           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
-                              {m.home.photo ? (
-                                <Image source={{ uri: m.home.photo }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
-                              ) : (
-                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(57,255,136,0.12)", alignItems: "center", justifyContent: "center" }}>
-                                  <Ionicons name="shield" size={14} color={colors.neon} />
-                                </View>
-                              )}
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                navigation.navigate("TeamDetail", { id: m.home.name, name: m.home.name, logo: m.home.photo, leagueName: m.league.name });
+                              }}
+                              style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
+                            >
+                              <SmartCrest uri={m.home.photo} name={m.home.name} size={30} circle />
                               <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "left" }} numberOfLines={2}>
                                 {m.home.name}
                               </Text>
-                            </View>
+                            </Pressable>
 
                             <View
                               style={{
@@ -528,18 +525,18 @@ export default function HomeScreen() {
                               </Text>
                             </View>
 
-                            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
-                              {m.away.photo ? (
-                                <Image source={{ uri: m.away.photo }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
-                              ) : (
-                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(241,199,102,0.14)", alignItems: "center", justifyContent: "center" }}>
-                                  <Ionicons name="shield" size={14} color={colors.gold} />
-                                </View>
-                              )}
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                navigation.navigate("TeamDetail", { id: m.away.name, name: m.away.name, logo: m.away.photo, leagueName: m.league.name });
+                              }}
+                              style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: 8 }}
+                            >
+                              <SmartCrest uri={m.away.photo} name={m.away.name} size={30} accentColor={colors.gold} circle />
                               <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.extra, fontSize: 12.5, textAlign: "right" }} numberOfLines={2}>
                                 {m.away.name}
                               </Text>
-                            </View>
+                            </Pressable>
                           </View>
                         </Pressable>
                       );

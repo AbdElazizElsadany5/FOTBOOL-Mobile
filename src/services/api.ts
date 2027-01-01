@@ -472,6 +472,39 @@ export function resolveLeagueIdFromName(leagueName?: string | null): string | nu
   return null;
 }
 
+const PROXY_IMAGE_HOSTS = [
+  "wikimedia.org",
+  "goal-api.com",
+  "sofascore",
+  "football-data.org",
+  "api-sports.io",
+  "espncdn.com",
+  "premierleague.com",
+  "fotmob.com",
+];
+
+/**
+ * Normalizes any club crest / league logo / player portrait URL for Android & iOS React Native <Image>:
+ * - Converts relative `/verified-media/...` paths to absolute URLs on `getServerOrigin()`.
+ * - Rejects raw `.svg` URLs (which Android React Native <Image> cannot render).
+ * - Routes external sports CDNs through `/api/img-proxy?url=...` to prevent Android 403/hotlink blocks.
+ */
+export function resolveMobileImageUri(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const origin = getServerOrigin();
+  if (trimmed.includes("/api/img-proxy")) return trimmed;
+  const abs = trimmed.startsWith("/") ? `${origin}${trimmed}` : trimmed;
+  if (!/^https?:\/\//i.test(abs)) return null;
+  if (/\.svg(\?|$)/i.test(abs)) return null;
+  const lower = abs.toLowerCase();
+  if (PROXY_IMAGE_HOSTS.some((h) => lower.includes(h))) {
+    return `${origin}/api/img-proxy?url=${encodeURIComponent(abs)}`;
+  }
+  return abs;
+}
+
 // ───────────── Auth & Profile (Shared MongoDB Backend) ─────────────
 export const mobileAuthApi = {
   login: (email: string, password: string) =>

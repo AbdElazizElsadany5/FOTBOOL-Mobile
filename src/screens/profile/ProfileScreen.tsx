@@ -8,6 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import StadiumGlow from "@/components/StadiumGlow";
 import GlassCard from "@/components/GlassCard";
 import SecondaryButton from "@/components/SecondaryButton";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
@@ -666,7 +667,7 @@ export default function ProfileScreen() {
                           }}
                         >
                           <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
-                            {c.logo ? <Image source={{ uri: c.logo }} style={{ width: 24, height: 24 }} resizeMode="contain" /> : null}
+                            <SmartCrest uri={c.logo} name={c.name} size={24} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14 }}>{c.name}</Text>
                           </View>
                           {sel && <Ionicons name="checkmark-circle" size={20} color={colors.neon} />}

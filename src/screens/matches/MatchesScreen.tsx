@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import StadiumGlow from "@/components/StadiumGlow";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { cairoDateOffset, mobileMatchesApi, resolveLeagueIdFromName, type UnifiedMatch } from "@/services/api";
@@ -30,26 +31,7 @@ function monogram(name: string) {
 }
 
 function ClubBadge({ uri, name }: { uri?: string | null; name: string }) {
-  const [failed, setFailed] = useState(false);
-  if (uri && /^https?:\/\//.test(uri) && !failed) {
-    return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: 34, height: 34, resizeMode: "contain" }} />;
-  }
-  return (
-    <View
-      style={{
-        width: 34,
-        height: 34,
-        borderRadius: 10,
-        backgroundColor: "rgba(57,255,136,0.12)",
-        borderWidth: 1,
-        borderColor: "rgba(57,255,136,0.3)",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 11 }}>{monogram(name)}</Text>
-    </View>
-  );
+  return <SmartCrest uri={uri} name={name} size={34} />;
 }
 
 export default function MatchesScreen() {
@@ -296,11 +278,7 @@ export default function MatchesScreen() {
                       }}
                     >
                       <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, flex: 1 }}>
-                        {g.logo?.startsWith("http") ? (
-                          <Image source={{ uri: g.logo }} style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: "#fff", resizeMode: "contain" }} />
-                        ) : (
-                          <Ionicons name="trophy" size={18} color={colors.neon} />
-                        )}
+                        <SmartCrest uri={g.logo} name={g.name} size={24} accentColor={colors.neon} isLeague />
                         <View style={{ flex: 1 }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }} numberOfLines={1}>
                             {g.name}

@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
 import GlassCard from "@/components/GlassCard";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import {
@@ -161,17 +162,7 @@ export default function TeamDetailScreen({ route }: Props) {
               gap: 10,
             }}
           >
-            {logo ? (
-              <Image
-                source={{ uri: logo }}
-                style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: "rgba(255,255,255,0.06)" }}
-                resizeMode="contain"
-              />
-            ) : (
-              <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: "rgba(57,255,136,0.14)", alignItems: "center", justifyContent: "center" }}>
-                <Ionicons name="shield" size={34} color={colors.neon} />
-              </View>
-            )}
+            <SmartCrest uri={logo} name={teamName} size={76} circle />
             <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 22, textAlign: "center" }}>{teamName}</Text>
             {leagueName ? (
               <Pressable

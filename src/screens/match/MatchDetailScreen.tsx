@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
 import GlassCard from "@/components/GlassCard";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
@@ -416,18 +417,7 @@ export default function MatchDetailScreen({ route }: Props) {
                 }
                 style={{ flex: 1, alignItems: "center", gap: 8 }}
               >
-                {resolvedHomeLogo && !homeLogoErr ? (
-                  <Image
-                    source={{ uri: resolvedHomeLogo }}
-                    onError={() => setHomeLogoErr(true)}
-                    style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(57,255,136,0.12)", alignItems: "center", justifyContent: "center" }}>
-                    <Ionicons name="shield" size={26} color={colors.neon} />
-                  </View>
-                )}
+                <SmartCrest uri={detail?.home?.photo || detail?.home?.logo || homeLogo} name={homeTitle} size={54} circle />
                 <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>
                   {homeTitle}
                 </Text>
@@ -461,18 +451,7 @@ export default function MatchDetailScreen({ route }: Props) {
                 }
                 style={{ flex: 1, alignItems: "center", gap: 8 }}
               >
-                {resolvedAwayLogo && !awayLogoErr ? (
-                  <Image
-                    source={{ uri: resolvedAwayLogo }}
-                    onError={() => setAwayLogoErr(true)}
-                    style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(241,199,102,0.14)", alignItems: "center", justifyContent: "center" }}>
-                    <Ionicons name="shield" size={26} color={colors.gold} />
-                  </View>
-                )}
+                <SmartCrest uri={detail?.away?.photo || detail?.away?.logo || awayLogo} name={awayTitle} size={54} accentColor={colors.gold} circle />
                 <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>
                   {awayTitle}
                 </Text>

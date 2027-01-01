@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
+import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { cairoDateOffset, mobileLeaguesApi, type LiveLeagueResponse } from "@/services/api";
@@ -235,9 +236,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                           {r.rank}
                         </Text>
                         <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", gap: 8 }}>
-                          {r.logo?.startsWith("http") ? (
-                            <Image source={{ uri: r.logo }} style={{ width: 22, height: 22, resizeMode: "contain" }} />
-                          ) : null}
+                          <SmartCrest uri={r.logo} name={r.name} size={22} />
                           <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "right" }} numberOfLines={1}>
                             {r.name}
                           </Text>
@@ -281,7 +280,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                         <Text style={{ width: 24, color: s.rank <= 3 ? colors.gold : colors.muted, fontFamily: fonts.extra, fontSize: 13, textAlign: "center" }}>
                           #{s.rank}
                         </Text>
-                        {s.teamLogo?.startsWith("http") && <Image source={{ uri: s.teamLogo }} style={{ width: 24, height: 24, resizeMode: "contain" }} />}
+                        <SmartCrest uri={s.teamLogo} name={s.team} size={24} />
                         <View style={{ flex: 1 }}>
                           <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }} numberOfLines={1}>
                             {s.name}
@@ -380,7 +379,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                         </View>
                         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                           <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
-                            {f.homeLogo?.startsWith("http") && <Image source={{ uri: f.homeLogo }} style={{ width: 30, height: 30, resizeMode: "contain" }} />}
+                            <SmartCrest uri={f.homeLogo} name={f.homeName} size={30} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>
                               {f.homeName}
                             </Text>
@@ -391,7 +390,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                             </Text>
                           </View>
                           <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
-                            {f.awayLogo?.startsWith("http") && <Image source={{ uri: f.awayLogo }} style={{ width: 30, height: 30, resizeMode: "contain" }} />}
+                            <SmartCrest uri={f.awayLogo} name={f.awayName} size={30} accentColor={colors.gold} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>
                               {f.awayName}
                             </Text>
@@ -478,7 +477,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                     }}
                   >
                     <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10 }}>
-                      {c.logo?.startsWith("http") && <Image source={{ uri: c.logo }} style={{ width: 30, height: 30, resizeMode: "contain" }} />}
+                      <SmartCrest uri={c.logo} name={c.name} size={30} />
                       <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13 }}>{c.name}</Text>
                     </View>
                     <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 12 }}>
