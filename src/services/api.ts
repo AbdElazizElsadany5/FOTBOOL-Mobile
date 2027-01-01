@@ -581,8 +581,102 @@ export const mobilePlayersApi = {
     ),
 };
 
-// ───────────── FPL Fantasy Pools + Live GOAL Points + MongoDB Draft Sync ─────────────
+// ───────────── FPL Fantasy Pools + Live GOAL Points + Per-GW Board + MongoDB Draft Sync ─────────────
+export type FantasyGameweekSummary = {
+  gw: number;
+  label: string;
+  status: "finished" | "live" | "upcoming";
+  from: string | null;
+  to: string | null;
+  fixturesCount: number;
+};
+
+export type FantasyTopSquadPlayer = {
+  id: string;
+  name: string;
+  clubName: string;
+  clubId: string;
+  position: Position;
+  photo?: string | null;
+  priceTenths: number;
+  gwPoints: number;
+  isCaptain: boolean;
+  goals: number;
+  assists: number;
+  minutes: number;
+};
+
+export type FantasyHighestSquad = {
+  managerName: string;
+  managerHandle?: string;
+  isDreamTeam: boolean;
+  points: number;
+  formation: string;
+  captainId: string | null;
+  starters: FantasyTopSquadPlayer[];
+  bench: FantasyTopSquadPlayer[];
+};
+
+export type FantasyGameweekBoard = {
+  competitionId: string;
+  competitionName: string;
+  season: string;
+  selectedGw: number;
+  latestPlayedGw: number;
+  nextUpcomingGw: number;
+  gameweeks: FantasyGameweekSummary[];
+  status: "finished" | "live" | "upcoming";
+  averagePoints: number;
+  highestPoints: number;
+  activeManagers: number;
+  highestSquad: FantasyHighestSquad | null;
+  players: Record<
+    string,
+    {
+      points: number | null;
+      minutes: number;
+      matches: number;
+      goals: number;
+      assists: number;
+      cleanSheets?: number;
+      saves?: number;
+      yellow?: number;
+      red?: number;
+      conceded?: number;
+    }
+  >;
+  seasonTotals: Record<string, number>;
+  fixtures: Array<{
+    fixtureId: string;
+    date: string;
+    home: string;
+    away: string;
+    homeScore: number | null;
+    awayScore: number | null;
+  }>;
+  managerScores: Array<{
+    userId: string;
+    managerName: string;
+    gwPoints: number;
+    seasonPoints: number;
+    transfersCount: number;
+  }>;
+};
+
 export const mobileFantasyApi = {
+  getMyLeagues: (userKey: string) =>
+    rawFetch<{ leagues: string[]; maxLeagues: number; updatedAt: string | null }>(
+      `/api/fantasy/my-leagues?user=${encodeURIComponent(userKey)}`
+    ),
+  saveMyLeagues: (userKey: string, leagues: string[]) =>
+    rawFetch<{ ok: boolean; leagues: string[]; maxLeagues: number }>("/api/fantasy/my-leagues", {
+      method: "PUT",
+      body: JSON.stringify({ user: userKey, leagues }),
+    }),
+  getGameweekBoard: (competitionId: string, gw = "current") =>
+    rawFetch<FantasyGameweekBoard>(
+      `/api/fantasy/gameweek?competition=${encodeURIComponent(competitionId)}&gw=${encodeURIComponent(gw)}`
+    ),
   getPool: (competitionId: string) =>
     rawFetch<FantasyPoolResponse>(`/api/fantasy/pool?competition=${encodeURIComponent(competitionId)}`),
   getGoalPoints: (competitionId: string) =>
