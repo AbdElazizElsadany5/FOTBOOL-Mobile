@@ -218,6 +218,8 @@ if (Platform.OS !== "web" && !TaskManager.isTaskDefined(BACKGROUND_ALERTS_TASK))
   TaskManager.defineTask(BACKGROUND_ALERTS_TASK, async () => {
     try {
       await runAlertsCheck();
+      const { syncPinnedLiveNotifications } = await import("./liveScoreNotification");
+      await syncPinnedLiveNotifications();
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
       return BackgroundTask.BackgroundTaskResult.Failed;

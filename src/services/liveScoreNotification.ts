@@ -1,0 +1,275 @@
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
+import { cairoDateOffset, getServerOrigin, type UnifiedMatch } from "./api";
+import { ensureAndroidNotificationChannels } from "./pushNotifications";
+import { loadLocalFavoriteTeams } from "./backgroundAlerts";
+
+const PINNED_IDS_KEY = "@fotbool_pinned_live_ids_v1";
+const LAST_SCORES_KEY = "@fotbool_live_scores_state_v1";
+const ACTIVE_STICKY_IDS_KEY = "@fotbool_active_sticky_ids_v1";
+
+const CLUB_SYNONYMS: Record<string, string[]> = {
+  "al-ahly": ["al ahly", "الأهلي", "ahly"],
+  zamalek: ["zamalek", "الزمالك"],
+  pyramids: ["pyramids", "بيراميدز"],
+  "al-hilal": ["al hilal", "الهلال"],
+  "al-nassr": ["al nassr", "النصر"],
+  "al-ittihad": ["al ittihad", "الاتحاد"],
+  "real-madrid": ["real madrid", "ريال مدريد"],
+  barcelona: ["barcelona", "برشلونة"],
+  liverpool: ["liverpool", "ليفربول"],
+  "man-city": ["manchester city", "man city", "مانشستر سيتي"],
+  "man-utd": ["manchester united", "man utd", "مانشستر يونايتد"],
+  arsenal: ["arsenal", "أرسنال"],
+  chelsea: ["chelsea", "تشيلسي"],
+};
+
+function teamMatchesFav(teamName: string, fav: string): boolean {
+  const n = String(teamName || "").toLowerCase().trim();
+  const f = String(fav || "").toLowerCase().trim();
+  if (!n || !f) return false;
+  if (n.includes(f) || f.includes(n)) return true;
+  for (const [slug, syns] of Object.entries(CLUB_SYNONYMS)) {
+    const group = [slug, slug.replace(/-/g, " "), ...syns];
+    if (group.some((g) => f.includes(g) || g.includes(f))) {
+      if (group.some((g) => n.includes(g))) return true;
+    }
+  }
+  return false;
+}
+
+export async function getPinnedLiveMatchIds(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(PINNED_IDS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function isLiveMatchPinned(matchId: string): Promise<boolean> {
+  const ids = await getPinnedLiveMatchIds();
+  return ids.includes(matchId);
+}
+
+export async function pinLiveMatch(matchId: string): Promise<void> {
+  const ids = await getPinnedLiveMatchIds();
+  if (!ids.includes(matchId)) {
+    await AsyncStorage.setItem(PINNED_IDS_KEY, JSON.stringify([...ids, matchId].slice(-12)));
+  }
+  void syncPinnedLiveNotifications();
+}
+
+export async function unpinLiveMatch(matchId: string): Promise<void> {
+  const ids = await getPinnedLiveMatchIds();
+  await AsyncStorage.setItem(PINNED_IDS_KEY, JSON.stringify(ids.filter((x) => x !== matchId)));
+  if (Platform.OS !== "web") {
+    await Notifications.dismissNotificationAsync(`live-scoreboard-${matchId}`).catch(() => {});
+  }
+}
+
+async function fetchGoalScorerDetails(
+  origin: string,
+  matchId: string,
+  homeName: string,
+  awayName: string
+): Promise<{ scorer?: string; minute?: string; assist?: string; team?: string } | null> {
+  try {
+    if (matchId.startsWith("goal-")) {
+      const cleanId = matchId.replace(/^goal-/, "");
+      const res = await fetch(`${origin}/api/football/goal-fixture?id=${encodeURIComponent(cleanId)}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      const evs: any[] = Array.isArray(json?.data?.[0]?.detail?.events) ? json.data[0].detail.events : [];
+      const goals = evs.filter((e) => String(e?.type || "").toUpperCase().includes("GOAL"));
+      const latest = goals[goals.length - 1];
+      if (!latest) return null;
+      return {
+        scorer: String(latest.player || latest.scorer || "").trim() || undefined,
+        minute: String(latest.minute || latest.time || "").replace(/[^0-9+]/g, "") || undefined,
+        assist: String(latest.assist || latest.secondaryPlayer || latest.assistPlayer || "").trim() || undefined,
+        team:
+          latest.side === "home"
+            ? homeName
+            : latest.side === "away"
+              ? awayName
+              : String(latest.team || "").trim() || undefined,
+      };
+    }
+    if (matchId.startsWith("espn-")) {
+      const m = matchId.match(/^espn-([a-z0-9.-]+)-(\d{4,12})$/i);
+      if (!m) return null;
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${m[1]}/summary?event=${m[2]}`);
+      if (!res.ok) return null;
+      const j = await res.json();
+      const goals = (Array.isArray(j?.keyEvents) ? j.keyEvents : []).filter((ev: any) =>
+        /goal/i.test(String(ev?.type?.text || ""))
+      );
+      const latest = goals[goals.length - 1];
+      if (!latest) return null;
+      return {
+        scorer: String(latest?.participants?.[0]?.athlete?.displayName || "").trim() || undefined,
+        assist: String(latest?.participants?.[1]?.athlete?.displayName || "").trim() || undefined,
+        minute: String(latest?.clock?.displayValue || "").replace(/[^0-9+]/g, "") || undefined,
+        team: String(latest?.team?.displayName || "").trim() || undefined,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * Syncs persistent un-dismissible live match scoreboard notifications (`sticky: true`, `autoDismiss: false`)
+ * for every live match of user's favorite clubs + any manually pinned live match:
+ * - Updates minute & score in-place on the SAME ongoing notification (cannot be swiped away until full-time).
+ * - Whenever a goal is scored, updates the pinned scoreboard AND fires a SEPARATE loud goal notification with
+ *   scorer name, minute, team & assist.
+ * - As soon as the match finishes, automatically dismisses the sticky notification & fires Full-Time alert.
+ */
+export async function syncPinnedLiveNotifications(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    await ensureAndroidNotificationChannels();
+    const origin = getServerOrigin();
+    const [pinnedIds, favTeams, scoresRaw, activeStickyRaw] = await Promise.all([
+      getPinnedLiveMatchIds(),
+      loadLocalFavoriteTeams(),
+      AsyncStorage.getItem(LAST_SCORES_KEY).catch(() => null),
+      AsyncStorage.getItem(ACTIVE_STICKY_IDS_KEY).catch(() => null),
+    ]);
+
+    const prevScores: Record<string, { h: number; a: number; state: string }> = scoresRaw ? JSON.parse(scoresRaw) : {};
+    const activeSticky = new Set<string>(activeStickyRaw ? JSON.parse(activeStickyRaw) : []);
+
+    if (pinnedIds.length === 0 && favTeams.length === 0 && activeSticky.size === 0) return;
+
+    const today = cairoDateOffset(0);
+    const res = await fetch(`${origin}/api/matches?date=${today}`, { headers: { Accept: "application/json" } });
+    if (!res.ok) return;
+    const json = await res.json();
+    const matches: UnifiedMatch[] = Array.isArray(json?.matches) ? json.matches : [];
+
+    const nextActiveSticky = new Set<string>();
+    const matchById = new Map<string, UnifiedMatch>();
+    matches.forEach((m) => matchById.set(m.id, m));
+
+    for (const m of matches) {
+      const isPinned = pinnedIds.includes(m.id);
+      const isFav = favTeams.some((f) => teamMatchesFav(m.home.name, f) || teamMatchesFav(m.away.name, f));
+      if (!isPinned && !isFav && !activeSticky.has(m.id)) continue;
+
+      const h = m.goals?.home ?? 0;
+      const a = m.goals?.away ?? 0;
+      const prev = prevScores[m.id];
+      const notifId = `live-scoreboard-${m.id}`;
+
+      if (m.state === "live") {
+        nextActiveSticky.add(m.id);
+        const minuteStr =
+          m.status === "HT" || m.clockLabel === "HT"
+            ? "استراحة"
+            : m.clockLabel
+              ? `${m.clockLabel}'`
+              : m.elapsed != null
+                ? `${m.elapsed}'`
+                : "مباشر";
+
+        // 1) Update persistent UN-DISMISSIBLE ongoing scoreboard notification in-place (silent channel!)
+        await Notifications.scheduleNotificationAsync({
+          identifier: notifId,
+          content: {
+            title: `🔴 ${minuteStr} | ${m.home.name} ${h} - ${a} ${m.away.name}`,
+            body: `${m.league?.name || "FOTBOOL"} · بث مباشر مستمر (يختفي تلقائياً عند نهاية المباراة)`,
+            sticky: true,
+            autoDismiss: false,
+            sound: false,
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            data: {
+              screen: "MatchDetail",
+              matchId: m.id,
+              homeName: m.home.name,
+              awayName: m.away.name,
+              leagueName: m.league?.name,
+              homeGoals: h,
+              awayGoals: a,
+              state: m.state,
+            },
+          },
+          trigger: { channelId: "footballverse_live_ongoing" } as any,
+        }).catch(() => {});
+
+        // 2) If a GOAL was just scored, fire a SEPARATE loud alert with Scorer Name, Team, Minute & Assist!
+        if (prev && (h > prev.h || a > prev.a)) {
+          const scoringTeamFallback = h > prev.h ? m.home.name : m.away.name;
+          const gInfo = await fetchGoalScorerDetails(origin, m.id, m.home.name, m.away.name);
+          const minLabel = gInfo?.minute || m.clockLabel || (m.elapsed != null ? String(m.elapsed) : "");
+          const scoringTeam = gInfo?.team || scoringTeamFallback;
+          const goalTitle = gInfo?.scorer
+            ? `⚽ جوووول! ${gInfo.scorer}${minLabel ? ` (${minLabel}')` : ""} · ${scoringTeam}`
+            : `⚽ جوووول لصالح ${scoringTeam}!${minLabel ? ` (${minLabel}')` : ""}`;
+          const goalBody = `${m.home.name} ${h} - ${a} ${m.away.name}${gInfo?.assist ? ` · أسيست: ${gInfo.assist}` : ""} · ${m.league?.name || "FOTBOOL"}`;
+
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: goalTitle,
+              body: goalBody,
+              sound: "default",
+              priority: Notifications.AndroidNotificationPriority.MAX,
+              data: {
+                screen: "MatchDetail",
+                matchId: m.id,
+                homeName: m.home.name,
+                awayName: m.away.name,
+                leagueName: m.league?.name,
+                homeGoals: h,
+                awayGoals: a,
+                state: m.state,
+              },
+            },
+            trigger: { channelId: "footballverse_alerts" } as any,
+          }).catch(() => {});
+        }
+
+        prevScores[m.id] = { h, a, state: m.state };
+      } else if (m.state === "finished" && (activeSticky.has(m.id) || (prev && prev.state === "live"))) {
+        // Match ENDED — unlock and dismiss the sticky notification immediately & send dismissible Full-Time alert!
+        await Notifications.dismissNotificationAsync(notifId).catch(() => {});
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: `🏁 انتهت المباراة: ${m.home.name} ${h} - ${a} ${m.away.name}`,
+            body: `${m.league?.name || "FOTBOOL"} — اضغط لعرض الإحصائيات والملخص الكامل.`,
+            sound: "default",
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            data: {
+              screen: "MatchDetail",
+              matchId: m.id,
+              homeName: m.home.name,
+              awayName: m.away.name,
+              leagueName: m.league?.name,
+              homeGoals: h,
+              awayGoals: a,
+              state: "finished",
+            },
+          },
+          trigger: { channelId: "footballverse_alerts" } as any,
+        }).catch(() => {});
+        prevScores[m.id] = { h, a, state: "finished" };
+      }
+    }
+
+    // Dismiss any stale sticky notifications for matches no longer live in today's feed
+    for (const oldId of activeSticky) {
+      if (!nextActiveSticky.has(oldId)) {
+        const found = matchById.get(oldId);
+        if (!found || found.state !== "live") {
+          await Notifications.dismissNotificationAsync(`live-scoreboard-${oldId}`).catch(() => {});
+        }
+      }
+    }
+
+    await AsyncStorage.setItem(LAST_SCORES_KEY, JSON.stringify(prevScores)).catch(() => {});
+    await AsyncStorage.setItem(ACTIVE_STICKY_IDS_KEY, JSON.stringify([...nextActiveSticky])).catch(() => {});
+  } catch {}
+}

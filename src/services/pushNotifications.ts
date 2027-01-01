@@ -46,6 +46,16 @@ export async function ensureAndroidNotificationChannels(): Promise<void> {
     showBadge: true,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
+
+  // Silent ongoing channel for un-dismissible live match scoreboard updates (updates minute/score without buzzing every minute)
+  await Notifications.setNotificationChannelAsync("footballverse_live_ongoing", {
+    name: "نتيجة المباراة المباشرة (مثبتة)",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: null,
+    enableVibrate: false,
+    showBadge: false,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
 }
 
 /**

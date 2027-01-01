@@ -11,6 +11,7 @@ import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { mobileMatchesApi, resolveLeagueIdFromName } from "@/services/api";
+import { isLiveMatchPinned, pinLiveMatch, unpinLiveMatch } from "@/services/liveScoreNotification";
 import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "MatchDetail">;
@@ -141,6 +142,13 @@ export default function MatchDetailScreen({ route }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<TabKey>("events");
+  const [homeLogoErr, setHomeLogoErr] = useState(false);
+  const [awayLogoErr, setAwayLogoErr] = useState(false);
+  const [pinnedLive, setPinnedLive] = useState(false);
+
+  useEffect(() => {
+    void isLiveMatchPinned(id).then(setPinnedLive);
+  }, [id]);
 
   const loadDetail = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -206,19 +214,42 @@ export default function MatchDetailScreen({ route }: Props) {
   }, [id, homeName, awayName, homeLogo, awayLogo, initHomeGoals, initAwayGoals, initVenue, serverOrigin]);
 
   useEffect(() => {
+    setHomeLogoErr(false);
+    setAwayLogoErr(false);
     void loadDetail(false);
   }, [loadDetail]);
 
+  const toSafeCrestUri = (raw?: string | null): string | null => {
+    if (!raw || typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const abs = trimmed.startsWith("/") ? `${serverOrigin}${trimmed}` : trimmed;
+    if (!/^https?:\/\//i.test(abs)) return null;
+    if (abs.includes("wikimedia.org") || abs.includes("goal-api.com") || abs.includes("sofascore")) {
+      return `${serverOrigin}/api/img-proxy?url=${encodeURIComponent(abs)}`;
+    }
+    return abs;
+  };
+
   const homeTitle = detail?.home?.name || detail?.home_team || homeName || "الفريق المضيف";
   const awayTitle = detail?.away?.name || detail?.away_team || awayName || "الفريق الضيف";
-  const resolvedHomeLogo = detail?.home?.photo || detail?.home?.logo || homeLogo || null;
-  const resolvedAwayLogo = detail?.away?.photo || detail?.away?.logo || awayLogo || null;
+  const resolvedHomeLogo = toSafeCrestUri(detail?.home?.photo || detail?.home?.logo || homeLogo);
+  const resolvedAwayLogo = toSafeCrestUri(detail?.away?.photo || detail?.away?.logo || awayLogo);
   const homeGoals = detail?.goals?.home ?? detail?.home_score ?? initHomeGoals ?? null;
   const awayGoals = detail?.goals?.away ?? detail?.away_score ?? initAwayGoals ?? null;
   const title = detail?.league?.name || leagueName || "تفاصيل المباراة";
   const venue = detail?.venue || initVenue || null;
   const state = detail?.state || initState || (homeGoals !== null ? "finished" : "upcoming");
   const isLive = state === "live";
+
+  // Auto-refresh live match score, minute & events every 45 seconds
+  useEffect(() => {
+    if (!isLive) return;
+    const timer = setInterval(() => {
+      void loadDetail(false);
+    }, 45_000);
+    return () => clearInterval(timer);
+  }, [isLive, loadDetail]);
 
   // Normalize nested GOAL `detail.detail` shape + flat ESPN/BSD shapes!
   const inner = detail?.detail || detail || {};
@@ -385,8 +416,13 @@ export default function MatchDetailScreen({ route }: Props) {
                 }
                 style={{ flex: 1, alignItems: "center", gap: 8 }}
               >
-                {resolvedHomeLogo ? (
-                  <Image source={{ uri: resolvedHomeLogo }} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
+                {resolvedHomeLogo && !homeLogoErr ? (
+                  <Image
+                    source={{ uri: resolvedHomeLogo }}
+                    onError={() => setHomeLogoErr(true)}
+                    style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }}
+                    resizeMode="contain"
+                  />
                 ) : (
                   <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(57,255,136,0.12)", alignItems: "center", justifyContent: "center" }}>
                     <Ionicons name="shield" size={26} color={colors.neon} />
@@ -425,8 +461,13 @@ export default function MatchDetailScreen({ route }: Props) {
                 }
                 style={{ flex: 1, alignItems: "center", gap: 8 }}
               >
-                {resolvedAwayLogo ? (
-                  <Image source={{ uri: resolvedAwayLogo }} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
+                {resolvedAwayLogo && !awayLogoErr ? (
+                  <Image
+                    source={{ uri: resolvedAwayLogo }}
+                    onError={() => setAwayLogoErr(true)}
+                    style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }}
+                    resizeMode="contain"
+                  />
                 ) : (
                   <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(241,199,102,0.14)", alignItems: "center", justifyContent: "center" }}>
                     <Ionicons name="shield" size={26} color={colors.gold} />
@@ -453,6 +494,40 @@ export default function MatchDetailScreen({ route }: Props) {
                 </View>
               )}
             </View>
+
+            {/* Pin Persistent Ongoing Live Score Notification Toggle */}
+            {isLive && (
+              <Pressable
+                onPress={async () => {
+                  if (pinnedLive) {
+                    await unpinLiveMatch(id);
+                    setPinnedLive(false);
+                  } else {
+                    await pinLiveMatch(id);
+                    setPinnedLive(true);
+                  }
+                }}
+                style={{
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  paddingVertical: 10,
+                  paddingHorizontal: 14,
+                  borderRadius: 12,
+                  backgroundColor: pinnedLive ? "rgba(57,255,136,0.16)" : "rgba(255,255,255,0.06)",
+                  borderWidth: 1,
+                  borderColor: pinnedLive ? colors.neon : "rgba(255,255,255,0.14)",
+                }}
+              >
+                <Ionicons name={pinnedLive ? "pin" : "pin-outline"} size={16} color={pinnedLive ? colors.neon : colors.ink} />
+                <Text style={{ color: pinnedLive ? colors.neon : colors.ink, fontFamily: fonts.extra, fontSize: 12 }}>
+                  {pinnedLive
+                    ? "مثبّت في شريط الإشعارات (يتحدث تلقائياً حتى النهاية) ✓"
+                    : "تثبيت النتيجة المباشرة في شريط الإشعارات (لا يُمسح)"}
+                </Text>
+              </Pressable>
+            )}
           </LinearGradient>
 
           {/* Tabs */}

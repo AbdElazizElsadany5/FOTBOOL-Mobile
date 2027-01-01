@@ -13,6 +13,7 @@ import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import AppUpdatePrompt from "@/components/AppUpdatePrompt";
 import { registerForPushNotifications } from "@/services/pushNotifications";
 import { registerBackgroundAlertsTask, runAlertsCheck } from "@/services/backgroundAlerts";
+import { syncPinnedLiveNotifications } from "@/services/liveScoreNotification";
 import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
 import { useAppStore } from "@/store/useAppStore";
 import { useAppFonts } from "@/theme/fonts";
@@ -41,13 +42,24 @@ export default function App() {
       void registerForPushNotifications(token);
       void registerBackgroundAlertsTask();
       void runAlertsCheck();
+      void syncPinnedLiveNotifications();
       void checkAndApplyOtaUpdate(false);
     }
   }, [token, hydrated]);
 
+  // Live Scoreboard Ongoing Notification Ticker (updates minute & score every 45s while app is active)
+  useEffect(() => {
+    if (!hydrated || Platform.OS === "web") return;
+    const ticker = setInterval(() => {
+      void syncPinnedLiveNotifications();
+    }, 45_000);
+    return () => clearInterval(ticker);
+  }, [hydrated]);
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        void syncPinnedLiveNotifications();
         void checkAndApplyOtaUpdate(false);
       }
     });
