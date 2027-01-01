@@ -2,7 +2,7 @@
   "expo": {
     "name": "FootballVerse",
     "slug": "footballverse",
-    "version": "0.3.3",
+    "version": "0.3.4",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -33,7 +33,9 @@
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.RECEIVE_BOOT_COMPLETED"
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC"
       ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
