@@ -413,6 +413,8 @@ export const WORLD_COMPETITIONS = [
   { id: "bl1", name: "الدوري الألماني", region: "ألمانيا", icon: "🇩🇪", season: "2026/27", fantasy: true, kind: "league" as const },
   { id: "ligue1", name: "الدوري الفرنسي", region: "فرنسا", icon: "🇫🇷", season: "2026/27", fantasy: true, kind: "league" as const },
   { id: "ucl", name: "دوري أبطال أوروبا", region: "أوروبا", icon: "🏆", season: "2026/27", fantasy: true, kind: "tournament" as const },
+  { id: "caf-cl", name: "دوري أبطال أفريقيا", region: "أفريقيا", icon: "🌍", season: "2026/27", fantasy: false, kind: "tournament" as const },
+  { id: "caf-cc", name: "كأس الكونفدرالية الأفريقية", region: "أفريقيا", icon: "🏆", season: "2026/27", fantasy: false, kind: "tournament" as const },
   { id: "saudi", name: "دوري روشن السعودي", region: "السعودية", icon: "🇸🇦", season: "2026/27", fantasy: true, kind: "league" as const },
   { id: "mls", name: "الدوري الأمريكي MLS", region: "أمريكا", icon: "🇺🇸", season: "2026", fantasy: true, kind: "league" as const },
   { id: "eredivisie", name: "الدوري الهولندي", region: "هولندا", icon: "🇳🇱", season: "2026/27", fantasy: true, kind: "league" as const },

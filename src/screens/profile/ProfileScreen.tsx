@@ -207,7 +207,7 @@ export default function ProfileScreen() {
       const params = new URLSearchParams({ mode: "leagues", limit: "30", sort: "stars" });
       if (query.trim()) params.set("q", query.trim());
       if (playerLeague !== "all") params.set("league", playerLeague);
-      fetch(`${serverOrigin}/api/players-catalog?${params.toString()}`)
+      fetch(`${serverOrigin}/api/players/catalog?${params.toString()}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (!active) return;
