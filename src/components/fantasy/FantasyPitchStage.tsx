@@ -240,6 +240,8 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                         <View style={{ position: "relative", zIndex: 2, marginBottom: -8 }}>
                           <FantasyPlayerAvatar
                             name={p.name}
+                            playerId={p.id}
+                            club={p.clubName}
                             photo={p.photo}
                             clubLogo={p.clubLogo}
                             position={p.position}
@@ -531,6 +533,8 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
 
                   <FantasyPlayerAvatar
                     name={p.name}
+                    playerId={p.id}
+                    club={p.clubName}
                     photo={p.photo}
                     clubLogo={p.clubLogo}
                     position={p.position}

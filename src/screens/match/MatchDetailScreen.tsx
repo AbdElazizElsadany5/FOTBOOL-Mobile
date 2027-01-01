@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, Image, Pressable, RefreshControl } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, Image, Pressable, TouchableOpacity, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -8,6 +8,11 @@ import StadiumGlow from "@/components/StadiumGlow";
 import ScreenTopBar from "@/components/ScreenTopBar";
 import GlassCard from "@/components/GlassCard";
 import SmartCrest from "@/components/SmartCrest";
+import {
+  FantasyPlayerAvatar,
+  getCachedPlayerPhoto,
+  prefetchFantasyPhotos,
+} from "@/components/fantasy/FantasyPlayerAvatar";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
@@ -16,8 +21,6 @@ import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "MatchDetail">;
 type TabKey = "events" | "lineups" | "stats";
-
-const mobilePitchPhotoCache = new Map<string, string | null>();
 
 function normalizePlayerMatchName(raw: string): string {
   return String(raw || "")
@@ -56,6 +59,8 @@ function parseMinuteNum(m: unknown): number {
 
 function PitchPlayerAvatar({
   name,
+  playerId,
+  club,
   initialPhoto,
   number,
   accentColor,
@@ -65,6 +70,8 @@ function PitchPlayerAvatar({
   card,
 }: {
   name: string;
+  playerId?: string;
+  club?: string;
   initialPhoto?: string | null;
   number?: string;
   accentColor: string;
@@ -73,35 +80,44 @@ function PitchPlayerAvatar({
   subOutMinute?: string | null;
   card?: "yellow" | "red";
 }) {
-  const key = name.trim().toLowerCase();
   const [uri, setUri] = useState<string | null>(() => {
     if (initialPhoto && /^https?:\/\//.test(initialPhoto)) return initialPhoto;
     if (initialPhoto && initialPhoto.startsWith("/")) return `${serverOrigin}${initialPhoto}`;
-    return mobilePitchPhotoCache.get(key) ?? null;
+    return getCachedPlayerPhoto(name, playerId) ?? null;
   });
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (uri || !key || mobilePitchPhotoCache.has(key)) return;
+    if (initialPhoto && /^https?:\/\//.test(initialPhoto)) {
+      setUri(initialPhoto);
+      setFailed(false);
+      return;
+    }
+    if (initialPhoto && initialPhoto.startsWith("/")) {
+      setUri(`${serverOrigin}${initialPhoto}`);
+      setFailed(false);
+      return;
+    }
+    const cached = getCachedPlayerPhoto(name, playerId);
+    if (cached) {
+      setUri(cached);
+      setFailed(false);
+      return;
+    }
+    if (!name && !playerId) return;
     let active = true;
-    fetch(`${serverOrigin}/api/player-photo?name=${encodeURIComponent(name)}`)
-      .then((r) => (r.ok ? r.json() : { photo: null }))
-      .then((d) => {
-        const raw = typeof d?.photo === "string" ? d.photo : null;
-        const resolved = raw ? (raw.startsWith("/") ? `${serverOrigin}${raw}` : raw) : null;
-        mobilePitchPhotoCache.set(key, resolved);
-        if (active && resolved) {
-          setUri(resolved);
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        mobilePitchPhotoCache.set(key, null);
-      });
+    void prefetchFantasyPhotos([{ id: playerId, name, club }]).then(() => {
+      if (!active) return;
+      const hit = getCachedPlayerPhoto(name, playerId);
+      if (hit) {
+        setUri(hit);
+        setFailed(false);
+      }
+    });
     return () => {
       active = false;
     };
-  }, [key, name, serverOrigin, uri]);
+  }, [name, playerId, club, initialPhoto, serverOrigin]);
 
   const proxiedUri =
     uri && /^https:\/\//i.test(uri) && !uri.startsWith(serverOrigin)
@@ -396,6 +412,43 @@ export default function MatchDetailScreen({ route }: Props) {
 
   // Normalize nested GOAL `detail.detail` shape + flat ESPN/BSD shapes!
   const inner = detail?.detail || detail || {};
+
+  // Batch-prefetch ALL starters & substitutes across both teams in ONE request using the unified 10,875-photo resolver!
+  useEffect(() => {
+    const rawLu = inner?.lineups;
+    if (!rawLu) return;
+    const items: Array<{ id?: string; name: string; club?: string }> = [];
+    if (Array.isArray(rawLu)) {
+      for (const l of rawLu) {
+        const club = String(l?.team || "").trim() || undefined;
+        for (const p of Array.isArray(l?.players) ? l.players : []) {
+          const pName = String(p?.name || "").trim();
+          if (pName && !p?.photo) items.push({ id: p?.id ? String(p.id) : undefined, name: pName, club });
+        }
+      }
+    } else if (typeof rawLu === "object") {
+      for (const [side, club] of [
+        ["home", homeTitle],
+        ["away", awayTitle],
+      ] as const) {
+        const group = rawLu[side];
+        if (!group) continue;
+        const list = [
+          ...(group.starting || group.startXI || []),
+          ...(group.substitutes || group.subs || []),
+        ];
+        for (const p of list) {
+          const pName = String(p?.name || p?.label || p?.player?.name || "").trim();
+          if (pName && !(p?.photo || p?.player?.photo)) {
+            items.push({ id: p?.id ? String(p.id) : undefined, name: pName, club });
+          }
+        }
+      }
+    }
+    if (items.length > 0) {
+      void prefetchFantasyPhotos(items);
+    }
+  }, [inner?.lineups, homeTitle, awayTitle]);
   const rawEvents: any[] = Array.isArray(inner?.events) ? inner.events : [];
   const rawCards: any[] = Array.isArray(inner?.cards) ? inner.cards : [];
   const rawSubs: any[] = Array.isArray(inner?.substitutions) ? inner.substitutions : [];
@@ -1034,6 +1087,7 @@ export default function MatchDetailScreen({ route }: Props) {
                                   >
                                     <PitchPlayerAvatar
                                       name={p.name}
+                                      club={lu.team}
                                       initialPhoto={p.photo}
                                       number={p.number}
                                       accentColor={accentColor}
@@ -1074,21 +1128,37 @@ export default function MatchDetailScreen({ route }: Props) {
                             {subs.map((p, sIdx) => {
                               const badges = getPlayerMatchBadges(p.name, lu.side, p);
                               return (
-                                <Pressable
+                                <TouchableOpacity
                                   key={sIdx}
-                                  onPress={() => navigation.navigate("PlayerDetail", { id: `p-${p.name}`, name: p.name, club: lu.team })}
+                                  activeOpacity={0.82}
+                                  onPress={() =>
+                                    navigation.navigate("PlayerDetail", {
+                                      id: `p-${p.name}`,
+                                      name: p.name,
+                                      club: lu.team,
+                                      photo: p.photo || null,
+                                    })
+                                  }
                                   style={{
                                     flexDirection: "row-reverse",
                                     alignItems: "center",
                                     gap: 6,
                                     paddingHorizontal: 10,
-                                    paddingVertical: 7,
+                                    paddingVertical: 6,
                                     borderRadius: 10,
                                     backgroundColor: badges.subInMinute !== null ? colors.scoreBox : colors.surface,
                                     borderWidth: 1,
                                     borderColor: badges.subInMinute !== null ? colors.glassBorder : colors.cardBorder,
                                   }}
                                 >
+                                  <FantasyPlayerAvatar
+                                    name={p.name}
+                                    club={lu.team}
+                                    photo={p.photo || null}
+                                    position="MID"
+                                    size={26}
+                                    ringColor={accentColor}
+                                  />
                                   {p.number ? (
                                     <View style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, backgroundColor: accentColor }}>
                                       <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 10.5 }}>{p.number}</Text>
@@ -1137,7 +1207,7 @@ export default function MatchDetailScreen({ route }: Props) {
                                       }}
                                     />
                                   ) : null}
-                                </Pressable>
+                                </TouchableOpacity>
                               );
                             })}
                           </View>

@@ -227,6 +227,8 @@ const PickerPlayerRow = React.memo(function PickerPlayerRow({
     >
       <FantasyPlayerAvatar
         name={player.name}
+        playerId={player.id}
+        club={player.clubName}
         photo={player.photo}
         clubLogo={player.clubLogo}
         position={player.position}
@@ -536,18 +538,18 @@ export default function FantasyScreen() {
           setViceId(draftSource.viceCaptainId && sIds.includes(draftSource.viceCaptainId) ? draftSource.viceCaptainId : sIds[1] || null);
 
           // Hydrate real portraits for all unphotographed squad members in ONE batch!
-          const missingNames = pIds
+          const missingItems = pIds
             .map((pid: string) => list.find((x) => x.id === pid))
             .filter((x: FantasyPoolPlayer | undefined): x is FantasyPoolPlayer => Boolean(x && !x.photo))
-            .map((x: FantasyPoolPlayer) => x.name);
-          if (missingNames.length > 0) void prefetchFantasyPhotos(missingNames);
+            .map((x: FantasyPoolPlayer) => ({ id: x.id, name: x.name, club: x.clubName }));
+          if (missingItems.length > 0) void prefetchFantasyPhotos(missingItems);
         }
 
         // Also batch-hydrate Top Squad portraits if any lack a direct photo
         if (gwRes?.highestSquad?.starters?.length) {
           const topMissing = [...gwRes.highestSquad.starters, ...(gwRes.highestSquad.bench || [])]
             .filter((x) => !x.photo)
-            .map((x) => x.name);
+            .map((x) => ({ id: x.id, name: x.name, club: x.clubName }));
           if (topMissing.length > 0) void prefetchFantasyPhotos(topMissing);
         }
       } catch (err: any) {
@@ -577,7 +579,9 @@ export default function FantasyScreen() {
       const board = await mobileFantasyApi.getGameweekBoard(activeLeagueId, nextGw);
       setGwBoard(board);
       if (board?.highestSquad?.starters?.length) {
-        const missing = board.highestSquad.starters.filter((x) => !x.photo).map((x) => x.name);
+        const missing = board.highestSquad.starters
+          .filter((x) => !x.photo)
+          .map((x) => ({ id: x.id, name: x.name, club: x.clubName }));
         if (missing.length > 0) void prefetchFantasyPhotos(missing);
       }
     } catch {
@@ -759,7 +763,7 @@ export default function FantasyScreen() {
     const missing = marketList
       .slice(0, 24)
       .filter((p) => !p.photo)
-      .map((p) => p.name);
+      .map((p) => ({ id: p.id, name: p.name, club: p.clubName }));
     if (missing.length > 0) {
       void prefetchFantasyPhotos(missing);
     }
@@ -841,7 +845,7 @@ export default function FantasyScreen() {
     setViceId(vice);
     setHasUnsavedChanges(true);
     void persistLocalDraft(ids, xi, cap, vice, baselineIds);
-    const missing = picked.filter((x) => !x.photo).map((x) => x.name);
+    const missing = picked.filter((x) => !x.photo).map((x) => ({ id: x.id, name: x.name, club: x.clubName }));
     if (missing.length > 0) void prefetchFantasyPhotos(missing);
     setMsg("تم تكوين 15 لاعباً + التشكيلة الأساسية + الكابتن تلقائياً ✓");
   };
@@ -1418,39 +1422,143 @@ export default function FantasyScreen() {
 
   const renderScoreboardAndGwBar = () => (
     <>
-      {gwBoard && gwBoard.gameweeks.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 7, flexDirection: "row-reverse" }}
-        >
-          {gwBoard.gameweeks.map((g) => {
-            const isActive = gwBoard.selectedGw === g.gw;
-            return (
-              <Pressable
-                key={g.gw}
-                onPress={() => void switchGameweek(g.status === "upcoming" ? "next" : String(g.gw))}
-                style={{
-                  paddingHorizontal: 13,
-                  paddingVertical: 7,
-                  borderRadius: 13,
-                  backgroundColor: isActive ? colors.neon : colors.card,
-                  borderWidth: 1,
-                  borderColor: isActive ? colors.neon : g.status === "upcoming" ? colors.gold : colors.cardBorder,
-                  alignItems: "center",
-                }}
-              >
-                <Text style={{ color: isActive ? colors.onAccent : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>
-                  الجولة {g.gw}
+      {gwBoard && gwBoard.gameweeks.length > 0 ? (() => {
+        const gws = gwBoard.gameweeks;
+        const curIdx = Math.max(0, gws.findIndex((g) => g.gw === gwBoard.selectedGw));
+        const activeGw = gws[curIdx];
+        const prevGw = curIdx > 0 ? gws[curIdx - 1] : null;
+        const nextGw = curIdx < gws.length - 1 ? gws[curIdx + 1] : null;
+        const defaultCurrentGw = gwBoard.latestPlayedGw || gwBoard.nextUpcomingGw;
+        const isDefaultCurrent = activeGw.gw === defaultCurrentGw;
+
+        return (
+          <View
+            style={{
+              flexDirection: "row-reverse",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              backgroundColor: colors.card,
+              borderWidth: 1,
+              borderColor: colors.cardBorder,
+              borderRadius: 16,
+              padding: 8,
+            }}
+          >
+            {/* RIGHT (RTL Previous GW arrow) */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={!prevGw}
+              onPress={() => prevGw && void switchGameweek(String(prevGw.gw))}
+              style={{
+                flex: 1,
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                paddingVertical: 10,
+                paddingHorizontal: 8,
+                borderRadius: 12,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+                opacity: prevGw ? 1 : 0.35,
+              }}
+            >
+              <Ionicons name="chevron-forward" size={16} color={colors.neon} />
+              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 11 }} numberOfLines={1}>
+                {prevGw ? `جولة ${prevGw.gw}` : "البداية"}
+              </Text>
+            </TouchableOpacity>
+
+            {/* CENTER (Current / Active Gameweek) */}
+            <View
+              style={{
+                minWidth: 128,
+                paddingVertical: 8,
+                paddingHorizontal: 14,
+                borderRadius: 13,
+                backgroundColor: themeMode === "light" ? "#ECFDF5" : "#143B27",
+                borderWidth: 1.5,
+                borderColor: activeGw.status === "upcoming" ? colors.gold : colors.neon,
+                alignItems: "center",
+                gap: 1,
+              }}
+            >
+              <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 5 }}>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5 }}>
+                  الجولة {activeGw.gw}
                 </Text>
-                <Text style={{ color: isActive ? colors.onAccent : colors.muted, fontFamily: fonts.bold, fontSize: 9.5 }}>
-                  {g.status === "upcoming" ? "القادمة · 0 ن" : `${g.fixturesCount} مباراة`}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
+                {isDefaultCurrent ? (
+                  <View
+                    style={{
+                      paddingHorizontal: 6,
+                      paddingVertical: 1,
+                      borderRadius: 999,
+                      backgroundColor: colors.neon,
+                    }}
+                  >
+                    <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 8.5 }}>
+                      الحالية
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5 }}>
+                {activeGw.status === "upcoming" ? "القادمة · 0 ن" : `${activeGw.fixturesCount} مباراة`}
+              </Text>
+              {!isDefaultCurrent ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => void switchGameweek("current")}
+                  style={{
+                    marginTop: 3,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    borderRadius: 999,
+                    backgroundColor: colors.scoreBox,
+                    borderWidth: 1,
+                    borderColor: colors.neon,
+                  }}
+                >
+                  <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 8.5 }}>
+                    العودة للحالية ({defaultCurrentGw})
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* LEFT (RTL Next GW arrow) */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={!nextGw}
+              onPress={() =>
+                nextGw &&
+                void switchGameweek(nextGw.status === "upcoming" ? "next" : String(nextGw.gw))
+              }
+              style={{
+                flex: 1,
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                paddingVertical: 10,
+                paddingHorizontal: 8,
+                borderRadius: 12,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+                opacity: nextGw ? 1 : 0.35,
+              }}
+            >
+              <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 11 }} numberOfLines={1}>
+                {nextGw ? `جولة ${nextGw.gw}` : "الأحدث"}
+              </Text>
+              <Ionicons name="chevron-back" size={16} color={colors.neon} />
+            </TouchableOpacity>
+          </View>
+        );
+      })() : null}
 
       {/* Broadcast 3-Column Horizontal RTL FPL Scoreboard (Right=Average | Center=My GW Points | Left=Highest Squad Clickable!) */}
       <View style={{ flexDirection: "row-reverse", gap: 7, alignItems: "stretch" }}>
@@ -2390,6 +2498,8 @@ export default function FantasyScreen() {
               <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12 }}>
                 <FantasyPlayerAvatar
                   name={actionPlayer.name}
+                  playerId={actionPlayer.id}
+                  club={actionPlayer.clubName}
                   photo={actionPlayer.photo}
                   clubLogo={actionPlayer.clubLogo}
                   position={actionPlayer.position}

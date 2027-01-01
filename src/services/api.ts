@@ -699,13 +699,21 @@ export const mobileFantasyApi = {
     rawFetch<FantasyGameweekBoard>(
       `/api/fantasy/gameweek?competition=${encodeURIComponent(competitionId)}&gw=${encodeURIComponent(gw)}`
     ),
-  getPlayerPhoto: (name: string) =>
-    rawFetch<{ photo: string | null }>(`/api/player-photo?name=${encodeURIComponent(name)}&v=2`),
-  getPlayerPhotosBatch: (names: string[]) =>
-    rawFetch<{ photos: Record<string, string | null> }>("/api/player-photo", {
+  getPlayerPhoto: (name: string, id?: string, club?: string) => {
+    const qs = new URLSearchParams({ name, v: "3" });
+    if (id) qs.set("id", id);
+    if (club) qs.set("club", club);
+    return rawFetch<{ photo: string | null }>(`/api/player-photo?${qs.toString()}`);
+  },
+  getPlayerPhotosBatch: (
+    input: Array<string | { key?: string; id?: string; name: string; club?: string }>
+  ) => {
+    const isStrings = input.every((x) => typeof x === "string");
+    return rawFetch<{ photos: Record<string, string | null> }>("/api/player-photo", {
       method: "POST",
-      body: JSON.stringify({ names }),
-    }),
+      body: JSON.stringify(isStrings ? { names: input } : { items: input }),
+    });
+  },
   getPool: (competitionId: string) =>
     rawFetch<FantasyPoolResponse>(`/api/fantasy/pool?competition=${encodeURIComponent(competitionId)}`),
   getGoalPoints: (competitionId: string) =>

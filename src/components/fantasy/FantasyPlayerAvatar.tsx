@@ -15,7 +15,9 @@ export const POS_COLOR: Record<Position, string> = {
   FWD: "#FB923C",
 };
 
-// Shared in-memory portrait cache + lightweight pub/sub so batch hydration updates all visible avatars in 1 render!
+export type PhotoLookupItem = string | { id?: string; name: string; club?: string };
+
+// Unified in-memory portrait cache (shared across Fantasy Pitch, Bench, Market Picker, Match Lineups, and Match Bench!)
 const photoMemoryCache = new Map<string, string | null>();
 const singleInFlight = new Map<string, Promise<string | null>>();
 const listeners = new Set<() => void>();
@@ -32,15 +34,41 @@ function normKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** Hydrates up to 30 player portraits in ONE single parallel server round-trip (~400ms total!). */
-export async function prefetchFantasyPhotos(names: string[]): Promise<void> {
-  const missing = [
-    ...new Set(
-      names
-        .map((n) => n.trim())
-        .filter((n) => n.length >= 2 && !photoMemoryCache.has(normKey(n)))
-    ),
-  ].slice(0, 30);
+export function getCachedPlayerPhoto(name: string, playerId?: string): string | null | undefined {
+  if (playerId) {
+    const idKey = `id:${playerId.trim()}`;
+    if (photoMemoryCache.has(idKey) && photoMemoryCache.get(idKey)) return photoMemoryCache.get(idKey);
+  }
+  const nk = normKey(name);
+  if (nk && photoMemoryCache.has(nk)) return photoMemoryCache.get(nk);
+  return undefined;
+}
+
+/** Hydrates up to 60 player portraits in ONE single parallel server round-trip hitting all 10,875+ stored photos! */
+export async function prefetchFantasyPhotos(rawItems: PhotoLookupItem[]): Promise<void> {
+  const normalized = rawItems
+    .map((item) =>
+      typeof item === "string"
+        ? { name: item.trim() }
+        : {
+            id: item.id?.trim() || undefined,
+            name: item.name.trim(),
+            club: item.club?.trim() || undefined,
+          }
+    )
+    .filter((item) => item.name.length >= 2 || Boolean(item.id));
+
+  const missing: Array<{ key: string; id?: string; name: string; club?: string }> = [];
+  const seen = new Set<string>();
+  for (const item of normalized) {
+    const key = item.id ? `id:${item.id}` : normKey(item.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (photoMemoryCache.has(key)) continue;
+    if (!item.id && photoMemoryCache.has(normKey(item.name))) continue;
+    missing.push({ key, ...item });
+    if (missing.length >= 60) break;
+  }
 
   if (missing.length === 0) return;
 
@@ -48,9 +76,21 @@ export async function prefetchFantasyPhotos(names: string[]): Promise<void> {
     const res = await mobileFantasyApi.getPlayerPhotosBatch(missing);
     const map = res?.photos || {};
     let changed = false;
-    for (const rawName of missing) {
-      const resolved = resolveMobileImageUri(map[rawName] || null);
-      photoMemoryCache.set(normKey(rawName), resolved);
+    for (const item of missing) {
+      const raw =
+        map[item.key] ??
+        (item.id ? map[item.id] : undefined) ??
+        (item.name ? map[item.name] : undefined) ??
+        null;
+      const resolved = resolveMobileImageUri(raw);
+      photoMemoryCache.set(item.key, resolved);
+      if (item.id && resolved) photoMemoryCache.set(`id:${item.id}`, resolved);
+      if (item.name) {
+        const nk = normKey(item.name);
+        if (resolved || !photoMemoryCache.has(nk)) {
+          photoMemoryCache.set(nk, resolved);
+        }
+      }
       if (resolved) changed = true;
     }
     if (changed) notifyListeners();
@@ -59,18 +99,19 @@ export async function prefetchFantasyPhotos(names: string[]): Promise<void> {
   }
 }
 
-function fetchSinglePhoto(name: string): Promise<string | null> {
-  const key = normKey(name);
+function fetchSinglePhoto(name: string, playerId?: string, club?: string): Promise<string | null> {
+  const key = playerId ? `id:${playerId.trim()}` : normKey(name);
   if (!key) return Promise.resolve(null);
   if (photoMemoryCache.has(key)) return Promise.resolve(photoMemoryCache.get(key) ?? null);
   const existing = singleInFlight.get(key);
   if (existing) return existing;
 
   const p = mobileFantasyApi
-    .getPlayerPhoto(name)
+    .getPlayerPhoto(name, playerId, club)
     .then((res) => {
       const uri = resolveMobileImageUri(res?.photo || null);
       photoMemoryCache.set(key, uri);
+      if (name && uri) photoMemoryCache.set(normKey(name), uri);
       return uri;
     })
     .catch(() => null)
@@ -130,9 +171,11 @@ export const LeagueCrestBadge = React.memo(function LeagueCrestBadge({
   );
 });
 
-/** Broadcast-quality Circular Player Portrait Avatar (FPL Studio PNG -> Batch/Cache Wiki -> Club Crest -> Jersey). */
+/** Broadcast-quality Circular Player Portrait Avatar (Unified Storage 10,875+ -> FPL CDN -> Batch Wiki -> Club Crest -> Jersey). */
 export const FantasyPlayerAvatar = React.memo(function FantasyPlayerAvatar({
   name,
+  playerId,
+  club,
   photo,
   clubLogo,
   position,
@@ -140,6 +183,8 @@ export const FantasyPlayerAvatar = React.memo(function FantasyPlayerAvatar({
   ringColor,
 }: {
   name: string;
+  playerId?: string;
+  club?: string;
   photo?: string | null;
   clubLogo?: string | null;
   position: Position;
@@ -148,7 +193,7 @@ export const FantasyPlayerAvatar = React.memo(function FantasyPlayerAvatar({
 }) {
   const directUri = resolveMobileImageUri(photo || null);
   const crestUri = resolveMobileImageUri(clubLogo || null);
-  const key = normKey(name);
+  const key = playerId ? `id:${playerId.trim()}` : normKey(name);
 
   const [tick, setTick] = useState(0);
   const [failedDirect, setFailedDirect] = useState(false);
@@ -156,40 +201,39 @@ export const FantasyPlayerAvatar = React.memo(function FantasyPlayerAvatar({
 
   // Subscribe to batch photo completions
   useEffect(() => {
-    if (directUri || photoMemoryCache.has(key)) return;
+    if (directUri || getCachedPlayerPhoto(name, playerId) !== undefined) return;
     const onUpdate = () => setTick((t) => t + 1);
     listeners.add(onUpdate);
     return () => {
       listeners.delete(onUpdate);
     };
-  }, [directUri, key]);
+  }, [directUri, name, playerId, key]);
 
-  // Individual fallback lookup only if not already in directUri or memory cache after brief delay
+  // Individual fallback lookup only if not already in directUri or unified memory cache
   useEffect(() => {
     setFailedDirect(false);
     setFailedCrest(false);
-    if (directUri || !key || photoMemoryCache.has(key)) return;
+    if (directUri || (!key && !name) || getCachedPlayerPhoto(name, playerId) !== undefined) return;
 
     let active = true;
     const timer = setTimeout(() => {
-      if (!active || photoMemoryCache.has(key)) return;
-      void fetchSinglePhoto(name).then((found) => {
+      if (!active || getCachedPlayerPhoto(name, playerId) !== undefined) return;
+      void fetchSinglePhoto(name, playerId, club).then((found) => {
         if (active && found) setTick((t) => t + 1);
       });
-    }, 180);
+    }, 160);
 
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [name, directUri, key]);
+  }, [name, playerId, club, directUri, key]);
 
-  const cachedUri = photoMemoryCache.get(key) ?? null;
+  const cachedUri = getCachedPlayerPhoto(name, playerId) ?? null;
   const portraitUri = !failedDirect ? directUri || cachedUri : null;
   const showCrest = !portraitUri && Boolean(crestUri) && !failedCrest;
   const border = ringColor || POS_COLOR[position];
 
-  // Keep reference to tick so React re-reads cache when notified
   void tick;
 
   return (
