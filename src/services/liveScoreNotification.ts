@@ -1,13 +1,41 @@
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
+import { requireOptionalNativeModule } from "expo-modules-core";
 import { cairoDateOffset, getServerOrigin, type UnifiedMatch } from "./api";
 import { ensureAndroidNotificationChannels } from "./pushNotifications";
 import { loadLocalFavoriteTeams } from "./backgroundAlerts";
 
+type NativeLiveScoreStickyModule = {
+  isAvailable?: () => boolean;
+  startOrUpdate?: (matchesJson: string, favTeamsJson: string, apiOrigin: string) => Promise<void>;
+  stop?: () => Promise<void>;
+};
+
+function getNativeLiveScoreModule(): NativeLiveScoreStickyModule | null {
+  if (Platform.OS !== "android") return null;
+  try {
+    return requireOptionalNativeModule<NativeLiveScoreStickyModule>("LiveScoreSticky");
+  } catch {
+    return null;
+  }
+}
+
 const PINNED_IDS_KEY = "@fotbool_pinned_live_ids_v1";
 const LAST_SCORES_KEY = "@fotbool_live_scores_state_v1";
 const ACTIVE_STICKY_IDS_KEY = "@fotbool_active_sticky_ids_v1";
+const ACTIVE_STICKY_CARDS_KEY = "@fotbool_active_sticky_cards_v1";
+
+type StickyCardSnapshot = {
+  id: string;
+  notifId: string;
+  title: string;
+  body: string;
+  data: Record<string, any>;
+};
+
+let cachedStickyCards: StickyCardSnapshot[] = [];
+let enforcingSticky = false;
 
 const CLUB_SYNONYMS: Record<string, string[]> = {
   "al-ahly": ["al ahly", "الأهلي", "ahly"],
@@ -144,13 +172,65 @@ async function loadAllFavoriteClubNames(): Promise<string[]> {
 }
 
 /**
- * Automatically pins persistent un-dismissible live match scoreboard notifications (`sticky: true`, `autoDismiss: false`)
- * with ZERO manual user action required:
- * - Auto-pins every live match of user's favorite clubs (or top Tier-1 live match if none chosen).
- * - Updates minute & score in-place silently; cannot be swiped away until the match ends.
- * - Whenever a goal is scored, updates the pinned scoreboard AND fires a SEPARATE loud goal notification with
- *   scorer name, minute, team & assist.
- * - Automatically removes the sticky notification once the match finishes.
+ * Zero-network anti-swipe watchdog (Android 14+ allows manual swipe of regular sticky notifications):
+ * Checks OS presented notifications every ~2.5s; if any currently LIVE scoreboard notification was
+ * swiped away by the user, immediately re-pins it silently until the match ends!
+ */
+export async function enforceStickyNotificationsPresent(): Promise<void> {
+  if (Platform.OS !== "android" || enforcingSticky) return;
+  // When the native Android ForegroundService + deleteIntent BroadcastReceiver (v0.3.4+) is installed,
+  // Android handles instant <250ms re-post natively even when the app is completely closed.
+  const nativeMod = getNativeLiveScoreModule();
+  if (nativeMod?.startOrUpdate) return;
+
+  enforcingSticky = true;
+  try {
+    let cards = cachedStickyCards;
+    if (!cards.length) {
+      const raw = await AsyncStorage.getItem(ACTIVE_STICKY_CARDS_KEY).catch(() => null);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          cards = parsed;
+          cachedStickyCards = parsed;
+        }
+      }
+    }
+    if (!cards.length) return;
+
+    const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+    const presentedIds = new Set(presented.map((n) => n?.request?.identifier).filter(Boolean));
+
+    for (const c of cards) {
+      if (!presentedIds.has(c.notifId)) {
+        await Notifications.scheduleNotificationAsync({
+          identifier: c.notifId,
+          content: {
+            title: c.title,
+            body: c.body,
+            sticky: true,
+            autoDismiss: false,
+            sound: false,
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            data: c.data,
+          },
+          trigger: { channelId: "footballverse_live_ongoing" } as any,
+        }).catch(() => {});
+      }
+    }
+  } catch {
+  } finally {
+    enforcingSticky = false;
+  }
+}
+
+/**
+ * Automatically pins persistent un-dismissible live match scoreboard notifications:
+ * - On Android v0.3.4+ (native LiveScoreSticky ForegroundService + deleteIntent BroadcastReceiver):
+ *   truly un-dismissible even on Android 14/15/16 and even when the app is completely closed!
+ * - On v0.3.3 OTA fallback: pins sticky notification + 2.5s active anti-swipe watchdog.
+ * - Updates minute & score in-place silently; fires SEPARATE loud goal notification with
+ *   scorer name, minute, team & assist; auto-removes the moment the match finishes.
  */
 export async function syncPinnedLiveNotifications(): Promise<void> {
   if (Platform.OS === "web") return;
@@ -182,7 +262,20 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
         ? matches.find((m) => m.state === "live" && (m.league?.tier ?? 4) === 1)?.id || null
         : null;
 
+    const nativeMod = getNativeLiveScoreModule();
+    const hasNativeSticky = Boolean(nativeMod?.startOrUpdate);
+
     const nextActiveSticky = new Set<string>();
+    const nextStickyCards: StickyCardSnapshot[] = [];
+    const nativeLivePayload: Array<{
+      id: string;
+      home: string;
+      away: string;
+      homeGoals: number;
+      awayGoals: number;
+      minute: string;
+      league: string;
+    }> = [];
     const matchById = new Map<string, UnifiedMatch>();
     matches.forEach((m) => matchById.set(m.id, m));
 
@@ -208,29 +301,50 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
                 ? `${m.elapsed}'`
                 : "مباشر";
 
-        // 1) Update persistent UN-DISMISSIBLE ongoing scoreboard notification in-place (clean minimal icon, silent channel!)
-        await Notifications.scheduleNotificationAsync({
-          identifier: notifId,
-          content: {
-            title: `⚽ ${m.home.name} ${h} - ${a} ${m.away.name}  (${minuteStr})`,
-            body: `${m.league?.name || "FOTBOOL"} · مباشر الآن`,
-            sticky: true,
-            autoDismiss: false,
-            sound: false,
-            priority: Notifications.AndroidNotificationPriority.HIGH,
-            data: {
-              screen: "MatchDetail",
-              matchId: m.id,
-              homeName: m.home.name,
-              awayName: m.away.name,
-              leagueName: m.league?.name,
-              homeGoals: h,
-              awayGoals: a,
-              state: m.state,
+        const title = `⚽ ${m.home.name} ${h} - ${a} ${m.away.name}  (${minuteStr})`;
+        const body = `${m.league?.name || "FOTBOOL"} · مباشر الآن`;
+        const data = {
+          screen: "MatchDetail",
+          matchId: m.id,
+          homeName: m.home.name,
+          awayName: m.away.name,
+          leagueName: m.league?.name,
+          homeGoals: h,
+          awayGoals: a,
+          state: m.state,
+        };
+
+        nativeLivePayload.push({
+          id: m.id,
+          home: m.home.name,
+          away: m.away.name,
+          homeGoals: h,
+          awayGoals: a,
+          minute: minuteStr,
+          league: m.league?.name || "FOTBOOL",
+        });
+
+        nextStickyCards.push({ id: m.id, notifId, title, body, data });
+
+        // 1) If native ForegroundService module isn't installed yet (v0.3.3), post sticky JS notification
+        if (!hasNativeSticky) {
+          await Notifications.scheduleNotificationAsync({
+            identifier: notifId,
+            content: {
+              title,
+              body,
+              sticky: true,
+              autoDismiss: false,
+              sound: false,
+              priority: Notifications.AndroidNotificationPriority.HIGH,
+              data,
             },
-          },
-          trigger: { channelId: "footballverse_live_ongoing" } as any,
-        }).catch(() => {});
+            trigger: { channelId: "footballverse_live_ongoing" } as any,
+          }).catch(() => {});
+        } else {
+          // Ensure no duplicate Expo JS sticky notification lingers alongside native ForegroundService
+          await Notifications.dismissNotificationAsync(notifId).catch(() => {});
+        }
 
         // 2) If a GOAL was just scored, fire a SEPARATE loud alert with Scorer Name, Team, Minute & Assist!
         if (prev && (h > prev.h || a > prev.a)) {
@@ -249,16 +363,7 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
               body: goalBody,
               sound: "default",
               priority: Notifications.AndroidNotificationPriority.MAX,
-              data: {
-                screen: "MatchDetail",
-                matchId: m.id,
-                homeName: m.home.name,
-                awayName: m.away.name,
-                leagueName: m.league?.name,
-                homeGoals: h,
-                awayGoals: a,
-                state: m.state,
-              },
+              data,
             },
             trigger: { channelId: "footballverse_alerts" } as any,
           }).catch(() => {});
@@ -291,6 +396,19 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
       }
     }
 
+    // Hand off to Native Android ForegroundService + deleteIntent RestoreReceiver on v0.3.4+
+    if (hasNativeSticky) {
+      if (nativeLivePayload.length > 0) {
+        await nativeMod!.startOrUpdate!(
+          JSON.stringify(nativeLivePayload),
+          JSON.stringify(favTeams),
+          origin
+        ).catch(() => {});
+      } else {
+        await nativeMod!.stop?.().catch(() => {});
+      }
+    }
+
     // Dismiss any stale sticky notifications for matches no longer live in today's feed
     for (const oldId of activeSticky) {
       if (!nextActiveSticky.has(oldId)) {
@@ -301,7 +419,9 @@ export async function syncPinnedLiveNotifications(): Promise<void> {
       }
     }
 
+    cachedStickyCards = nextStickyCards;
     await AsyncStorage.setItem(LAST_SCORES_KEY, JSON.stringify(prevScores)).catch(() => {});
     await AsyncStorage.setItem(ACTIVE_STICKY_IDS_KEY, JSON.stringify([...nextActiveSticky])).catch(() => {});
+    await AsyncStorage.setItem(ACTIVE_STICKY_CARDS_KEY, JSON.stringify(nextStickyCards)).catch(() => {});
   } catch {}
 }

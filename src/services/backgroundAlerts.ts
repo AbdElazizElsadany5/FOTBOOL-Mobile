@@ -139,55 +139,11 @@ export async function runAlertsCheck(): Promise<number> {
     }
   } catch {}
 
-  // 2. Favorite Clubs Live Goals & Full-Time Results
+  // 2. Favorite Clubs Live Scoreboard & Goal Alerts are handled cleanly by liveScoreNotification.ts
+  // (persistent sticky ongoing scoreboard + rich scorer/assist goal alerts — no duplicate dismissible alert here!)
   try {
-    const favs = await loadLocalFavoriteTeams();
-    if (favs.length > 0) {
-      const today = cairoDateOffset(0);
-      const res = await fetch(`${origin}/api/matches?date=${today}`, {
-        headers: { Accept: "application/json" },
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const matches: any[] = Array.isArray(json?.matches) ? json.matches : [];
-        const seenMatchRaw = await AsyncStorage.getItem(SEEN_MATCH_ALERTS_KEY);
-        const seenMatch = new Set<string>(seenMatchRaw ? JSON.parse(seenMatchRaw) : []);
-
-        for (const m of matches) {
-          if (!m?.id || (m.state !== "live" && m.state !== "finished")) continue;
-          const isFav = favs.some(
-            (slug) => matchesFavorite(m.home?.name, slug) || matchesFavorite(m.away?.name, slug)
-          );
-          if (!isFav) continue;
-
-          const h = m.goals?.home ?? 0;
-          const a = m.goals?.away ?? 0;
-          const key = `${m.id}|${m.state}|${h}-${a}`;
-          if (seenMatch.has(key)) continue;
-
-          const title =
-            m.state === "finished"
-              ? `انتهت المباراة: ${m.home.name} ${h} - ${a} ${m.away.name}`
-              : `تحديث مباشر: ${m.home.name} ${h} - ${a} ${m.away.name}`;
-          const body = `${m.league?.name || "FOTBOOL"} — اضغط لعرض التفاصيل داخل التطبيق.`;
-          await showLocalSystemNotification(title, body, {
-            data: {
-              screen: "MatchDetail",
-              matchId: String(m.id),
-              homeName: m.home?.name,
-              awayName: m.away?.name,
-              leagueName: m.league?.name,
-              homeGoals: h,
-              awayGoals: a,
-              state: m.state,
-            },
-          });
-          seenMatch.add(key);
-          fired++;
-        }
-        await AsyncStorage.setItem(SEEN_MATCH_ALERTS_KEY, JSON.stringify([...seenMatch].slice(-120)));
-      }
-    }
+    const { syncPinnedLiveNotifications } = await import("./liveScoreNotification");
+    await syncPinnedLiveNotifications();
   } catch {}
 
   // 3. New App Version Alert

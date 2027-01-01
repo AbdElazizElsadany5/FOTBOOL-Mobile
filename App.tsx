@@ -13,7 +13,7 @@ import LiveNotificationBanner from "@/components/LiveNotificationBanner";
 import AppUpdatePrompt from "@/components/AppUpdatePrompt";
 import { registerForPushNotifications } from "@/services/pushNotifications";
 import { registerBackgroundAlertsTask, runAlertsCheck } from "@/services/backgroundAlerts";
-import { syncPinnedLiveNotifications } from "@/services/liveScoreNotification";
+import { enforceStickyNotificationsPresent, syncPinnedLiveNotifications } from "@/services/liveScoreNotification";
 import { checkAndApplyOtaUpdate } from "@/services/otaUpdates";
 import { useAppStore } from "@/store/useAppStore";
 import { useAppFonts } from "@/theme/fonts";
@@ -47,20 +47,29 @@ export default function App() {
     }
   }, [token, hydrated]);
 
-  // Live Scoreboard Ongoing Notification Ticker (updates minute & score every 45s while app is active)
+  // Live Scoreboard Ongoing Notification Ticker (updates minute & score every 45s) + 2.5s anti-swipe watchdog
   useEffect(() => {
     if (!hydrated || Platform.OS === "web") return;
     const ticker = setInterval(() => {
       void syncPinnedLiveNotifications();
     }, 45_000);
-    return () => clearInterval(ticker);
+    const guard = setInterval(() => {
+      void enforceStickyNotificationsPresent();
+    }, 2_500);
+    return () => {
+      clearInterval(ticker);
+      clearInterval(guard);
+    };
   }, [hydrated]);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
+        void enforceStickyNotificationsPresent();
         void syncPinnedLiveNotifications();
         void checkAndApplyOtaUpdate(false);
+      } else if (state === "background") {
+        void enforceStickyNotificationsPresent();
       }
     });
     return () => sub.remove();
