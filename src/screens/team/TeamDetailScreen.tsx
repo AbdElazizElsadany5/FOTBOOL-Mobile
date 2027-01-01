@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, RefreshControl } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,6 +11,9 @@ import GlassCard from "@/components/GlassCard";
 import SmartCrest from "@/components/SmartCrest";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
+import { loadLocalFavoriteTeams, saveLocalFavoriteTeams } from "@/services/backgroundAlerts";
+import { registerForPushNotifications, syncFavoriteTeamsToPushServer } from "@/services/pushNotifications";
+import { syncPinnedLiveNotifications } from "@/services/liveScoreNotification";
 import {
   cairoDateOffset,
   mobileContentApi,
@@ -42,6 +46,24 @@ const POS_AR: Record<string, string> = {
   FWD: "مهاجم",
 };
 
+const CLUB_SYNONYMS: string[][] = [
+  ["al ahly", "الأهلي", "الاهلي", "ahly"],
+  ["zamalek", "الزمالك"],
+  ["pyramids", "بيراميدز"],
+  ["al hilal", "الهلال"],
+  ["al nassr", "النصر"],
+  ["al ittihad", "الاتحاد"],
+  ["real madrid", "ريال مدريد"],
+  ["barcelona", "برشلونة", "برشلونه"],
+  ["liverpool", "ليفربول"],
+  ["manchester city", "man city", "مانشستر سيتي"],
+  ["manchester united", "man utd", "مانشستر يونايتد"],
+  ["arsenal", "أرسنال", "ارسنال"],
+  ["chelsea", "تشيلسي"],
+  ["psg", "paris saint-germain", "باريس سان جيرمان", "باريس"],
+  ["bayern", "bayern munich", "بايرن ميونخ", "بايرن"],
+];
+
 function normClub(s: string): string {
   return String(s || "")
     .normalize("NFD")
@@ -52,9 +74,27 @@ function normClub(s: string): string {
     .trim();
 }
 
+function isSameClubName(a: string, b: string): boolean {
+  const na = normClub(a);
+  const nb = normClub(b);
+  if (!na || !nb) return false;
+  if (na === nb || (na.length >= 4 && (na.includes(nb) || nb.includes(na)))) return true;
+  const al = String(a || "").toLowerCase();
+  const bl = String(b || "").toLowerCase();
+  for (const grp of CLUB_SYNONYMS) {
+    if (grp.some((g) => al.includes(g)) && grp.some((g) => bl.includes(g))) return true;
+  }
+  return false;
+}
+
 export default function TeamDetailScreen({ route }: Props) {
   const navigation = useMainNav();
   const serverOrigin = useAppStore((s) => s.serverOrigin);
+  const user = useAppStore((s) => s.user);
+  const token = useAppStore((s) => s.token);
+  const userKey = token ? user?.email || user?.name || "member" : "guest";
+  const localPrefsKey = `@fotbool_profile_prefs_v2:${userKey}`;
+
   const rawId = route.params.id || "";
   const teamName = (route.params.name || rawId).trim();
   const initialLogo = route.params.logo || null;
@@ -68,6 +108,92 @@ export default function TeamDetailScreen({ route }: Props) {
   const [teamNews, setTeamNews] = useState<LiveNewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
+  const [favToast, setFavToast] = useState<string | null>(null);
+
+  // Load favorite status for this club (local AsyncStorage + legacy list + MongoDB Atlas sync)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [rawPrefs, legacyFavs] = await Promise.all([
+          AsyncStorage.getItem(localPrefsKey).catch(() => null),
+          loadLocalFavoriteTeams().catch(() => []),
+        ]);
+        const parsed = rawPrefs ? JSON.parse(rawPrefs) : null;
+        const clubs: Array<{ name: string }> = Array.isArray(parsed?.favoriteClubs) ? parsed.favoriteClubs : [];
+        const matched =
+          clubs.some((c) => isSameClubName(c?.name || "", teamName)) ||
+          legacyFavs.some((n) => isSameClubName(n, teamName));
+        if (active) setIsFavorite(matched);
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [localPrefsKey, teamName]);
+
+  const handleToggleFavorite = useCallback(async () => {
+    if (!teamName || favBusy) return;
+    setFavBusy(true);
+    try {
+      const raw = await AsyncStorage.getItem(localPrefsKey).catch(() => null);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const existingClubs: Array<{ name: string; league?: string | null; logo?: string | null }> =
+        Array.isArray(parsed?.favoriteClubs) ? parsed.favoriteClubs : [];
+
+      const exists = existingClubs.some((c) => isSameClubName(c?.name || "", teamName));
+      const nextClubs = exists
+        ? existingClubs.filter((c) => !isSameClubName(c?.name || "", teamName))
+        : [...existingClubs, { name: teamName, league: leagueName || null, logo: logo || null }];
+
+      const nextPrefs = {
+        favoriteClubs: nextClubs,
+        favoriteNationalTeams: Array.isArray(parsed?.favoriteNationalTeams) ? parsed.favoriteNationalTeams : [],
+        favoritePlayers: Array.isArray(parsed?.favoritePlayers) ? parsed.favoritePlayers : [],
+        xp: Number(parsed?.xp) || user?.xp || 0,
+        streak: Number(parsed?.streak) || 0,
+      };
+
+      await AsyncStorage.setItem(localPrefsKey, JSON.stringify(nextPrefs)).catch(() => {});
+      const names = nextClubs.map((c) => c.name);
+      await saveLocalFavoriteTeams(names);
+
+      setIsFavorite(!exists);
+
+      // Enable push notifications & sync favorite teams to MongoDB PushDevice + permanent live scoreboard!
+      if (!exists) {
+        void registerForPushNotifications(token);
+      }
+      await syncFavoriteTeamsToPushServer(names, token);
+      void syncPinnedLiveNotifications();
+
+      if (token && userKey) {
+        fetch(`${serverOrigin}/api/user-preferences`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            user: userKey,
+            favoriteClubs: nextClubs,
+            alertsEnabled: true,
+          }),
+        }).catch(() => {});
+      }
+
+      setFavToast(
+        exists
+          ? `تمت إزالة ${teamName} من المفضلة`
+          : `تمت إضافة ${teamName} للمفضلة وتفعيل إشعاراته ✓`
+      );
+      setTimeout(() => setFavToast(null), 2800);
+    } finally {
+      setFavBusy(false);
+    }
+  }, [teamName, favBusy, localPrefsKey, leagueName, logo, user?.xp, token, userKey, serverOrigin]);
 
   const loadClub = useCallback(
     async (isRefresh = false) => {
@@ -143,7 +269,17 @@ export default function TeamDetailScreen({ route }: Props) {
     <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="neon" />
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScreenTopBar title={teamName} />
+        <ScreenTopBar
+          title={teamName}
+          actions={[
+            {
+              icon: isFavorite ? "heart" : "heart-outline",
+              active: isFavorite,
+              activeColor: "#EF4444",
+              onPress: () => void handleToggleFavorite(),
+            },
+          ]}
+        />
 
         <ScrollView
           contentContainerStyle={{ padding: 18, paddingBottom: 60, gap: 16 }}
@@ -157,7 +293,7 @@ export default function TeamDetailScreen({ route }: Props) {
               borderRadius: 22,
               padding: 20,
               borderWidth: 1,
-              borderColor: "rgba(57,255,136,0.28)",
+              borderColor: isFavorite ? "rgba(239,68,68,0.45)" : "rgba(57,255,136,0.28)",
               alignItems: "center",
               gap: 10,
             }}
@@ -184,6 +320,54 @@ export default function TeamDetailScreen({ route }: Props) {
                 <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>{leagueName}</Text>
                 {leagueSlug ? <Ionicons name="chevron-back" size={13} color={colors.neon} /> : null}
               </Pressable>
+            ) : null}
+
+            {/* Heart Favorite + Automatic Notifications Toggle */}
+            <Pressable
+              disabled={favBusy}
+              onPress={() => void handleToggleFavorite()}
+              style={{
+                marginTop: 4,
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                gap: 8,
+                paddingHorizontal: 16,
+                paddingVertical: 9,
+                borderRadius: radius.pill,
+                backgroundColor: isFavorite ? "rgba(239,68,68,0.16)" : "rgba(255,255,255,0.06)",
+                borderWidth: 1.2,
+                borderColor: isFavorite ? "rgba(239,68,68,0.65)" : "rgba(57,255,136,0.35)",
+              }}
+            >
+              <Ionicons
+                name={isFavorite ? "heart" : "heart-outline"}
+                size={18}
+                color={isFavorite ? "#EF4444" : colors.neon}
+              />
+              <Text
+                style={{
+                  color: isFavorite ? "#FCA5A5" : colors.ink,
+                  fontFamily: fonts.extra,
+                  fontSize: 12.5,
+                }}
+              >
+                {isFavorite ? "في المفضلة · الإشعارات مفعّلة" : "أضف للمفضلة وفعّل الإشعارات"}
+              </Text>
+              {isFavorite ? <Ionicons name="notifications" size={14} color={colors.neon} /> : null}
+            </Pressable>
+
+            {favToast ? (
+              <Text
+                style={{
+                  color: colors.neon,
+                  fontFamily: fonts.bold,
+                  fontSize: 11.5,
+                  textAlign: "center",
+                  marginTop: 2,
+                }}
+              >
+                {favToast}
+              </Text>
             ) : null}
           </LinearGradient>
 
