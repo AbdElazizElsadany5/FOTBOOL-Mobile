@@ -14,7 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import StadiumGlow from "@/components/StadiumGlow";
 import { useMainNav } from "@/navigation/hooks";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { cairoDateOffset, mobileMatchesApi, type UnifiedMatch } from "@/services/api";
+import { cairoDateOffset, mobileMatchesApi, resolveLeagueIdFromName, type UnifiedMatch } from "@/services/api";
 
 type DayKey = "yesterday" | "today" | "tomorrow";
 type StatusKey = "all" | "live" | "upcoming" | "finished";
@@ -278,41 +278,46 @@ export default function MatchesScreen() {
                 }}
               >
                 {/* League Header */}
-                <Pressable
-                  disabled={!g.slug}
-                  onPress={() => g.slug && navigation.navigate("LeagueDetail", { id: g.slug, name: g.name })}
-                  style={{
-                    flexDirection: "row-reverse",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    paddingHorizontal: 14,
-                    paddingVertical: 11,
-                    backgroundColor: "rgba(57,255,136,0.07)",
-                    borderBottomWidth: 1,
-                    borderBottomColor: "rgba(255,255,255,0.06)",
-                  }}
-                >
-                  <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, flex: 1 }}>
-                    {g.logo?.startsWith("http") ? (
-                      <Image source={{ uri: g.logo }} style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: "#fff", resizeMode: "contain" }} />
-                    ) : (
-                      <Ionicons name="trophy" size={18} color={colors.neon} />
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }} numberOfLines={1}>
-                        {g.name}
-                      </Text>
-                      {g.country ? (
-                        <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10, textAlign: "right" }}>{g.country}</Text>
-                      ) : null}
-                    </View>
-                  </View>
-                  {g.slug ? (
-                    <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11 }}>الجدول ←</Text>
-                  ) : (
-                    <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11 }}>{g.rows.length}</Text>
-                  )}
-                </Pressable>
+                {(() => {
+                  const targetSlug = g.slug || resolveLeagueIdFromName(g.name);
+                  return (
+                    <Pressable
+                      disabled={!targetSlug}
+                      onPress={() => targetSlug && navigation.navigate("LeagueDetail", { id: targetSlug, name: g.name })}
+                      style={{
+                        flexDirection: "row-reverse",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingHorizontal: 14,
+                        paddingVertical: 11,
+                        backgroundColor: "rgba(57,255,136,0.07)",
+                        borderBottomWidth: 1,
+                        borderBottomColor: "rgba(255,255,255,0.06)",
+                      }}
+                    >
+                      <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 10, flex: 1 }}>
+                        {g.logo?.startsWith("http") ? (
+                          <Image source={{ uri: g.logo }} style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: "#fff", resizeMode: "contain" }} />
+                        ) : (
+                          <Ionicons name="trophy" size={18} color={colors.neon} />
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }} numberOfLines={1}>
+                            {g.name}
+                          </Text>
+                          {g.country ? (
+                            <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 10, textAlign: "right" }}>{g.country}</Text>
+                          ) : null}
+                        </View>
+                      </View>
+                      {targetSlug ? (
+                        <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 11 }}>الجدول ←</Text>
+                      ) : (
+                        <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 11 }}>{g.rows.length}</Text>
+                      )}
+                    </Pressable>
+                  );
+                })()}
 
                 {/* Match Rows */}
                 <View style={{ padding: 10, gap: 8 }}>
@@ -382,12 +387,23 @@ export default function MatchesScreen() {
                         </View>
 
                         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                          <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              navigation.navigate("TeamDetail", {
+                                id: m.home.name,
+                                name: m.home.name,
+                                logo: m.home.photo,
+                                leagueName: g.name,
+                              });
+                            }}
+                            style={{ flex: 1, alignItems: "center", gap: 5 }}
+                          >
                             <ClubBadge uri={m.home.photo} name={m.home.name} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>
                               {m.home.name}
                             </Text>
-                          </View>
+                          </Pressable>
 
                           <View
                             style={{
@@ -406,12 +422,23 @@ export default function MatchesScreen() {
                             </Text>
                           </View>
 
-                          <View style={{ flex: 1, alignItems: "center", gap: 5 }}>
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              navigation.navigate("TeamDetail", {
+                                id: m.away.name,
+                                name: m.away.name,
+                                logo: m.away.photo,
+                                leagueName: g.name,
+                              });
+                            }}
+                            style={{ flex: 1, alignItems: "center", gap: 5 }}
+                          >
                             <ClubBadge uri={m.away.photo} name={m.away.name} />
                             <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 12, textAlign: "center" }} numberOfLines={2}>
                               {m.away.name}
                             </Text>
-                          </View>
+                          </Pressable>
                         </View>
                       </Pressable>
                     );

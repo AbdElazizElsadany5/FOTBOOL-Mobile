@@ -1,163 +1,395 @@
-import React, { useState } from "react";
-import { View, Text, Pressable } from "react-native";
-import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, RefreshControl } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import StadiumGlow from "@/components/StadiumGlow";
-import ParallaxHero from "@/components/ParallaxHero";
 import ScreenTopBar from "@/components/ScreenTopBar";
-import SegmentedTabs from "@/components/SegmentedTabs";
 import GlassCard from "@/components/GlassCard";
-import TeamCrest from "@/components/TeamCrest";
-import MatchRow from "@/components/MatchRow";
 import { useMainNav } from "@/navigation/hooks";
+import { useAppStore } from "@/store/useAppStore";
+import {
+  cairoDateOffset,
+  mobileContentApi,
+  mobileMatchesApi,
+  resolveLeagueIdFromName,
+  type LiveNewsItem,
+  type UnifiedMatch,
+} from "@/services/api";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { articles, getTeam, matches, players, squadFor, transfersFor } from "@/data/football";
 import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "TeamDetail">;
-type Tab = "squad" | "matches" | "transfers" | "news";
+type Tab = "squad" | "matches" | "news";
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: "squad", label: "التشكيلة" },
-  { key: "matches", label: "المباريات" },
-  { key: "transfers", label: "الانتقالات" },
-  { key: "news", label: "الأخبار" },
-];
+type SquadPlayer = {
+  id: string;
+  name: string;
+  arabicName?: string | null;
+  position?: string | null;
+  photo?: string | null;
+  goals?: number | null;
+  assists?: number | null;
+  clubName?: string | null;
+};
 
-const POS = ["حارس", "مدافع", "مدافع", "مدافع", "مدافع", "وسط", "وسط", "وسط", "جناح", "مهاجم", "جناح"];
-const HERO = 300;
+const POS_AR: Record<string, string> = {
+  GK: "حارس",
+  DEF: "مدافع",
+  MID: "وسط",
+  FWD: "مهاجم",
+};
+
+function normClub(s: string): string {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(fc|sc|cf|ac|afc|club|al)\b/g, "")
+    .replace(/[^a-z0-9\u0600-\u06ff]/g, "")
+    .trim();
+}
 
 export default function TeamDetailScreen({ route }: Props) {
   const navigation = useMainNav();
-  const team = getTeam(route.params.id);
-  const [tab, setTab] = useState<Tab>("squad");
-  const scrollY = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((e) => {
-    scrollY.value = e.contentOffset.y;
-  });
+  const serverOrigin = useAppStore((s) => s.serverOrigin);
+  const rawId = route.params.id || "";
+  const teamName = (route.params.name || rawId).trim();
+  const initialLogo = route.params.logo || null;
+  const leagueName = route.params.leagueName || null;
+  const leagueSlug = resolveLeagueIdFromName(leagueName);
 
-  const squad = squadFor(team.id);
-  const teamMatches = matches.filter((m) => m.homeId === team.id || m.awayId === team.id);
-  const teamNews = articles.filter((a) => a.teamId === team.id);
-  const newsList = teamNews.length > 0 ? teamNews : articles.slice(0, 2);
+  const [tab, setTab] = useState<Tab>("squad");
+  const [logo, setLogo] = useState<string | null>(initialLogo);
+  const [squad, setSquad] = useState<SquadPlayer[]>([]);
+  const [teamMatches, setTeamMatches] = useState<UnifiedMatch[]>([]);
+  const [teamNews, setTeamNews] = useState<LiveNewsItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadClub = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+      try {
+        const cleanNorm = normClub(teamName);
+        const searchTerm = teamName.replace(/^(club-|team-|espn-|fd-|goal-)/i, "").trim();
+
+        const [playersRes, m0, m1, newsRes] = await Promise.all([
+          fetch(`${serverOrigin}/api/players/catalog?mode=leagues&q=${encodeURIComponent(searchTerm)}&limit=40`)
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null),
+          mobileMatchesApi.getUnified({ date: cairoDateOffset(0), league: "all", status: "all" }).catch(() => null),
+          mobileMatchesApi.getUnified({ date: cairoDateOffset(1), league: "all", status: "all" }).catch(() => null),
+          mobileContentApi.getLiveNews(30).catch(() => []),
+        ]);
+
+        const rawPlayers: any[] = Array.isArray(playersRes?.items) ? playersRes.items : [];
+        const matchedPlayers = rawPlayers.filter((p) => {
+          const cn = normClub(p?.clubName || "");
+          return !cleanNorm || !cn || cn.includes(cleanNorm) || cleanNorm.includes(cn);
+        });
+        const finalPlayers = (matchedPlayers.length ? matchedPlayers : rawPlayers).map((p: any, idx: number) => ({
+          id: String(p.id || `${searchTerm}-${idx}`),
+          name: String(p.name || ""),
+          arabicName: p.arabicName || null,
+          position: p.position || null,
+          photo: p.photo || null,
+          goals: typeof p.goals === "number" ? p.goals : null,
+          assists: typeof p.assists === "number" ? p.assists : null,
+          clubName: p.clubName || teamName,
+        }));
+        setSquad(finalPlayers);
+
+        const allM = [...(m0?.matches || []), ...(m1?.matches || [])];
+        const filteredM = allM.filter((m) => {
+          const hn = normClub(m.home.name);
+          const an = normClub(m.away.name);
+          return (
+            (hn && cleanNorm && (hn.includes(cleanNorm) || cleanNorm.includes(hn))) ||
+            (an && cleanNorm && (an.includes(cleanNorm) || cleanNorm.includes(an)))
+          );
+        });
+        setTeamMatches(filteredM);
+
+        if (!initialLogo && filteredM.length > 0) {
+          const first = filteredM[0];
+          const isHome = normClub(first.home.name).includes(cleanNorm) || cleanNorm.includes(normClub(first.home.name));
+          const foundLogo = isHome ? first.home.photo : first.away.photo;
+          if (foundLogo) setLogo(foundLogo);
+        }
+
+        const qLower = searchTerm.toLowerCase();
+        const filteredNews = (Array.isArray(newsRes) ? newsRes : []).filter((a) =>
+          `${a.title} ${a.summary || ""}`.toLowerCase().includes(qLower)
+        );
+        setTeamNews(filteredNews);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [serverOrigin, teamName, initialLogo]
+  );
+
+  useEffect(() => {
+    setLogo(initialLogo);
+    void loadClub(false);
+  }, [loadClub, initialLogo]);
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.pitch }}>
       <StadiumGlow variant="neon" />
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: 60 }} showsVerticalScrollIndicator={false}>
-        {/* Start Hero Section */}
-        <ParallaxHero scrollY={scrollY} height={HERO} tint={team.color}>
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", paddingBottom: 22, gap: 10 }}>
-            <TeamCrest teamId={team.id} size={104} />
-            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 28, lineHeight: 46 }}>{team.name}</Text>
-            <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 13, lineHeight: 22 }}>
-              {team.league} · تأسس {team.founded}
-            </Text>
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+        <ScreenTopBar title={teamName} />
+
+        <ScrollView
+          contentContainerStyle={{ padding: 18, paddingBottom: 60, gap: 16 }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadClub(true)} tintColor={colors.neon} />}
+        >
+          {/* Real Club Hero */}
+          <LinearGradient
+            colors={["rgba(18, 34, 24, 0.96)", "rgba(8, 14, 10, 0.98)"]}
+            style={{
+              borderRadius: 22,
+              padding: 20,
+              borderWidth: 1,
+              borderColor: "rgba(57,255,136,0.28)",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            {logo ? (
+              <Image
+                source={{ uri: logo }}
+                style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: "rgba(255,255,255,0.06)" }}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: "rgba(57,255,136,0.14)", alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="shield" size={34} color={colors.neon} />
+              </View>
+            )}
+            <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 22, textAlign: "center" }}>{teamName}</Text>
+            {leagueName ? (
+              <Pressable
+                disabled={!leagueSlug}
+                onPress={() => leagueSlug && navigation.navigate("LeagueDetail", { id: leagueSlug, name: leagueName })}
+                style={{
+                  flexDirection: "row-reverse",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 5,
+                  borderRadius: radius.pill,
+                  backgroundColor: "rgba(57,255,136,0.12)",
+                  borderWidth: 1,
+                  borderColor: "rgba(57,255,136,0.3)",
+                }}
+              >
+                <Ionicons name="trophy-outline" size={13} color={colors.neon} />
+                <Text style={{ color: colors.neon, fontFamily: fonts.bold, fontSize: 12 }}>{leagueName}</Text>
+                {leagueSlug ? <Ionicons name="chevron-back" size={13} color={colors.neon} /> : null}
+              </Pressable>
+            ) : null}
+          </LinearGradient>
+
+          {/* Tabs */}
+          <View style={{ flexDirection: "row-reverse", gap: 8 }}>
+            {(
+              [
+                ["squad", `التشكيلة (${squad.length})`],
+                ["matches", `المباريات (${teamMatches.length})`],
+                ["news", `الأخبار (${teamNews.length})`],
+              ] as const
+            ).map(([k, lbl]) => {
+              const active = tab === k;
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => setTab(k)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: radius.pill,
+                    backgroundColor: active ? colors.neon : colors.card,
+                    borderWidth: 1,
+                    borderColor: active ? colors.neon : colors.cardBorder,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: active ? colors.pitch : colors.ink, fontFamily: fonts.extra, fontSize: 11.5 }}>{lbl}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-        </ParallaxHero>
-        {/* End Hero Section */}
 
-        <View style={{ paddingHorizontal: 20, gap: 18 }}>
-          {/* Start Stadium Section */}
-          <GlassCard accent="gold">
-            <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 14 }}>
-              <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(216,178,92,0.14)" }}>
-                <Ionicons name="business" size={22} color={colors.gold} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 15, lineHeight: 26, textAlign: "right" }}>{team.stadium}</Text>
-                <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, lineHeight: 20, textAlign: "right" }}>
-                  {team.city} · سعة {team.capacity}
+          {loading ? (
+            <ActivityIndicator size="large" color={colors.neon} style={{ marginTop: 24 }} />
+          ) : tab === "squad" ? (
+            squad.length === 0 ? (
+              <GlassCard>
+                <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 13, textAlign: "center" }}>
+                  لا توجد قائمة لاعبين مفصلة متاحة حالياً لنادي {teamName}.
                 </Text>
+              </GlassCard>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {squad.map((p) => {
+                  const photoUri = p.photo
+                    ? p.photo.startsWith("http")
+                      ? `${serverOrigin}/api/img-proxy?url=${encodeURIComponent(p.photo)}`
+                      : `${serverOrigin}${p.photo}`
+                    : null;
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() =>
+                        navigation.navigate("PlayerDetail", {
+                          id: p.id,
+                          name: p.name,
+                          club: p.clubName || teamName,
+                          photo: p.photo || null,
+                        })
+                      }
+                      style={{
+                        flexDirection: "row-reverse",
+                        alignItems: "center",
+                        gap: 12,
+                        padding: 12,
+                        borderRadius: 14,
+                        backgroundColor: colors.card,
+                        borderWidth: 1,
+                        borderColor: colors.cardBorder,
+                      }}
+                    >
+                      {photoUri ? (
+                        <Image source={{ uri: photoUri }} style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "#0E1712" }} />
+                      ) : (
+                        <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(57,255,136,0.14)", alignItems: "center", justifyContent: "center" }}>
+                          <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 15 }}>
+                            {p.name.charAt(0).toUpperCase()}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "right" }} numberOfLines={1}>
+                          {p.arabicName || p.name}
+                        </Text>
+                        <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                          {POS_AR[p.position || ""] || p.position || "لاعب"}
+                          {typeof p.goals === "number" ? ` · ⚽ ${p.goals}` : ""}
+                          {typeof p.assists === "number" ? ` · 🅰️ ${p.assists}` : ""}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-back" size={16} color={colors.neon} />
+                    </Pressable>
+                  );
+                })}
               </View>
-            </View>
-          </GlassCard>
-          {/* End Stadium Section */}
-
-          <SegmentedTabs tabs={TABS} value={tab} onChange={setTab} />
-
-          {/* Start Squad Section */}
-          {tab === "squad" && (
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 12, lineHeight: 20, textAlign: "right" }}>
-                التشكيل الأساسي ({team.formation})
-              </Text>
-              {squad.map((name, i) => {
-                const known = players.find((p) => p.name.includes(name) || name.includes(p.name.split(" ").slice(-1)[0]));
-                return (
+            )
+          ) : tab === "matches" ? (
+            teamMatches.length === 0 ? (
+              <GlassCard>
+                <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 13, textAlign: "center" }}>
+                  لا توجد مباريات اليوم أو غداً لنادي {teamName}.
+                </Text>
+              </GlassCard>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {teamMatches.map((m) => (
                   <Pressable
-                    key={i}
-                    disabled={!known}
-                    onPress={() => known && navigation.navigate("PlayerDetail", { id: known.id })}
-                    style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }}
+                    key={m.id}
+                    onPress={() =>
+                      navigation.navigate("MatchDetail", {
+                        id: m.id,
+                        homeName: m.home.name,
+                        awayName: m.away.name,
+                        leagueName: m.league.name,
+                        homeLogo: m.home.photo,
+                        awayLogo: m.away.photo,
+                        homeGoals: m.goals.home,
+                        awayGoals: m.goals.away,
+                        state: m.state,
+                        clockLabel: m.clockLabel,
+                        kickoff: m.kickoff,
+                        venue: m.venue,
+                      })
+                    }
+                    style={{
+                      padding: 13,
+                      borderRadius: 15,
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: m.state === "live" ? "rgba(239,68,68,0.5)" : colors.cardBorder,
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
+                    }}
                   >
-                    <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: team.color }}>
-                      <Text style={{ color: colors.pitch, fontFamily: fonts.display, fontSize: 18 }}>{i + 1}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13, textAlign: "right" }}>
+                        {m.home.name} × {m.away.name}
+                      </Text>
+                      <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                        {m.league.name}
+                      </Text>
                     </View>
-                    <Text style={{ flex: 1, color: colors.ink, fontFamily: fonts.bold, fontSize: 14, lineHeight: 24, textAlign: "right" }}>{name}</Text>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, lineHeight: 20 }}>{POS[i]}</Text>
-                    {known && <Ionicons name="chevron-back" size={16} color={colors.neon} />}
+                    <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, backgroundColor: "rgba(57,255,136,0.14)" }}>
+                      <Text style={{ color: m.state === "live" ? "#ff7b7b" : colors.neon, fontFamily: fonts.extra, fontSize: 13 }}>
+                        {m.state === "live" || m.state === "finished" ? `${m.goals.home ?? 0} - ${m.goals.away ?? 0}` : "VS"}
+                      </Text>
+                    </View>
                   </Pressable>
-                );
-              })}
-            </View>
-          )}
-          {/* End Squad Section */}
-
-          {/* Start Matches Section */}
-          {tab === "matches" && (
+                ))}
+              </View>
+            )
+          ) : teamNews.length === 0 ? (
+            <GlassCard>
+              <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 13, textAlign: "center" }}>
+                لا توجد أخبار جديدة مرتبطة بنادي {teamName} حالياً.
+              </Text>
+            </GlassCard>
+          ) : (
             <View style={{ gap: 10 }}>
-              {teamMatches.length === 0 ? (
-                <Text style={{ color: colors.muted, fontFamily: fonts.medium, fontSize: 14, lineHeight: 24, textAlign: "center", marginTop: 20 }}>مفيش مباريات متاحة</Text>
-              ) : (
-                teamMatches.map((m) => <MatchRow key={m.id} match={m} onPress={() => navigation.navigate("MatchDetail", { id: m.id })} />)
-              )}
-            </View>
-          )}
-          {/* End Matches Section */}
-
-          {/* Start Transfers Section */}
-          {tab === "transfers" && (
-            <View style={{ gap: 10 }}>
-              {transfersFor(team.id).map((t) => (
-                <View key={t.id} style={{ flexDirection: "row-reverse", alignItems: "center", gap: 12, padding: 14, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder }}>
-                  <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: t.type === "in" ? "rgba(57,255,136,0.12)" : "rgba(255,90,90,0.12)" }}>
-                    <Ionicons name={t.type === "in" ? "arrow-down" : "arrow-up"} size={18} color={t.type === "in" ? colors.neon : colors.danger} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14, lineHeight: 24, textAlign: "right" }}>{t.player}</Text>
-                    <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 12, lineHeight: 20, textAlign: "right" }}>
-                      {t.type === "in" ? "من" : "إلى"} {t.from}
-                    </Text>
-                  </View>
-                  <Text style={{ color: colors.gold, fontFamily: fonts.display, fontSize: 20 }}>{t.fee}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-          {/* End Transfers Section */}
-
-          {/* Start News Section */}
-          {tab === "news" && (
-            <View style={{ gap: 10 }}>
-              {newsList.map((a) => (
+              {teamNews.map((a) => (
                 <Pressable
                   key={a.id}
-                  onPress={() => navigation.navigate("NewsDetail", { id: a.id })}
-                  style={{ padding: 14, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 }}
+                  onPress={() =>
+                    navigation.navigate("NewsDetail", {
+                      id: a.id,
+                      title: a.title,
+                      summary: a.summary,
+                      source: a.source,
+                      time: a.time,
+                      category: a.category,
+                      url: a.url,
+                    })
+                  }
+                  style={{
+                    padding: 14,
+                    borderRadius: 14,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.cardBorder,
+                    gap: 5,
+                  }}
                 >
-                  <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 14, lineHeight: 24, textAlign: "right" }}>{a.title}</Text>
-                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, lineHeight: 18, textAlign: "right" }}>{a.category} · {a.time}</Text>
+                  <Text style={{ color: colors.ink, fontFamily: fonts.bold, fontSize: 13.5, textAlign: "right", lineHeight: 22 }}>
+                    {a.title}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontFamily: fonts.regular, fontSize: 11, textAlign: "right" }}>
+                    {a.source} · {a.time}
+                  </Text>
                 </Pressable>
               ))}
             </View>
           )}
-          {/* End News Section */}
-        </View>
-      </Animated.ScrollView>
-
-      <ScreenTopBar floating actions={[{ icon: "notifications-outline" }]} />
+        </ScrollView>
+      </SafeAreaView>
     </View>
   );
 }

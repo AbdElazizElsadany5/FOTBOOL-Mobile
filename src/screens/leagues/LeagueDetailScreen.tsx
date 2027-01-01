@@ -212,8 +212,16 @@ export default function LeagueDetailScreen({ route }: Props) {
                       <Text style={{ width: 38, color: colors.neon, fontFamily: fonts.extra, fontSize: 11, textAlign: "center" }}>نقاط</Text>
                     </View>
                     {tableRows.map((r) => (
-                      <View
+                      <Pressable
                         key={r.id}
+                        onPress={() =>
+                          navigation.navigate("TeamDetail", {
+                            id: r.name,
+                            name: r.name,
+                            logo: r.logo || null,
+                            leagueName: title,
+                          })
+                        }
                         style={{
                           flexDirection: "row-reverse",
                           alignItems: "center",
@@ -239,7 +247,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                           {r.diff > 0 ? `+${r.diff}` : r.diff}
                         </Text>
                         <Text style={{ width: 38, color: colors.gold, fontFamily: fonts.extra, fontSize: 13, textAlign: "center" }}>{r.points}</Text>
-                      </View>
+                      </Pressable>
                     ))}
                   </View>
                 ) : (
@@ -448,8 +456,16 @@ export default function LeagueDetailScreen({ route }: Props) {
             {tab === "clubs" && (
               <View style={{ gap: 8 }}>
                 {(data?.clubs || []).map((c) => (
-                  <View
+                  <Pressable
                     key={c.id}
+                    onPress={() =>
+                      navigation.navigate("TeamDetail", {
+                        id: c.name,
+                        name: c.name,
+                        logo: c.logo || null,
+                        leagueName: title,
+                      })
+                    }
                     style={{
                       padding: 13,
                       borderRadius: 14,
@@ -468,7 +484,7 @@ export default function LeagueDetailScreen({ route }: Props) {
                     <Text style={{ color: colors.gold, fontFamily: fonts.bold, fontSize: 12 }}>
                       #{c.rank ?? "—"} · {c.points ?? 0} ن
                     </Text>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             )}

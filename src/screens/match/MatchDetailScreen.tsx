@@ -10,7 +10,7 @@ import GlassCard from "@/components/GlassCard";
 import { useMainNav } from "@/navigation/hooks";
 import { useAppStore } from "@/store/useAppStore";
 import { colors, fonts, radius } from "@/theme/tokens";
-import { mobileMatchesApi } from "@/services/api";
+import { mobileMatchesApi, resolveLeagueIdFromName } from "@/services/api";
 import type { MainStackParamList } from "@/navigation/types";
 
 type Props = NativeStackScreenProps<MainStackParamList, "MatchDetail">;
@@ -333,7 +333,31 @@ export default function MatchDetailScreen({ route }: Props) {
               gap: 14,
             }}
           >
-            <View style={{ alignItems: "center" }}>
+            <View style={{ alignItems: "center", gap: 8 }}>
+              {(() => {
+                const leagueSlug = detail?.league?.slug || resolveLeagueIdFromName(title);
+                if (!leagueSlug) return null;
+                return (
+                  <Pressable
+                    onPress={() => navigation.navigate("LeagueDetail", { id: leagueSlug, name: title })}
+                    style={{
+                      flexDirection: "row-reverse",
+                      alignItems: "center",
+                      gap: 6,
+                      paddingHorizontal: 13,
+                      paddingVertical: 5,
+                      borderRadius: radius.pill,
+                      backgroundColor: "rgba(57,255,136,0.12)",
+                      borderWidth: 1,
+                      borderColor: "rgba(57,255,136,0.32)",
+                    }}
+                  >
+                    <Ionicons name="trophy-outline" size={13} color={colors.neon} />
+                    <Text style={{ color: colors.neon, fontFamily: fonts.extra, fontSize: 12 }}>{title}</Text>
+                    <Ionicons name="chevron-back" size={13} color={colors.neon} />
+                  </Pressable>
+                );
+              })()}
               <View
                 style={{
                   paddingHorizontal: 12,
@@ -348,9 +372,19 @@ export default function MatchDetailScreen({ route }: Props) {
               </View>
             </View>
 
-            {/* Teams + Score (LTR to keep score order accurate) */}
+            {/* Teams + Score (LTR to keep score order accurate — tapping either club opens its TeamDetail!) */}
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              <View style={{ flex: 1, alignItems: "center", gap: 8 }}>
+              <Pressable
+                onPress={() =>
+                  navigation.navigate("TeamDetail", {
+                    id: homeTitle,
+                    name: homeTitle,
+                    logo: resolvedHomeLogo,
+                    leagueName: title,
+                  })
+                }
+                style={{ flex: 1, alignItems: "center", gap: 8 }}
+              >
                 {resolvedHomeLogo ? (
                   <Image source={{ uri: resolvedHomeLogo }} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
                 ) : (
@@ -361,7 +395,7 @@ export default function MatchDetailScreen({ route }: Props) {
                 <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>
                   {homeTitle}
                 </Text>
-              </View>
+              </Pressable>
 
               <View
                 style={{
@@ -380,7 +414,17 @@ export default function MatchDetailScreen({ route }: Props) {
                 </Text>
               </View>
 
-              <View style={{ flex: 1, alignItems: "center", gap: 8 }}>
+              <Pressable
+                onPress={() =>
+                  navigation.navigate("TeamDetail", {
+                    id: awayTitle,
+                    name: awayTitle,
+                    logo: resolvedAwayLogo,
+                    leagueName: title,
+                  })
+                }
+                style={{ flex: 1, alignItems: "center", gap: 8 }}
+              >
                 {resolvedAwayLogo ? (
                   <Image source={{ uri: resolvedAwayLogo }} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: "rgba(255,255,255,0.06)" }} resizeMode="contain" />
                 ) : (
@@ -391,7 +435,7 @@ export default function MatchDetailScreen({ route }: Props) {
                 <Text numberOfLines={2} style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "center" }}>
                   {awayTitle}
                 </Text>
-              </View>
+              </Pressable>
             </View>
 
             {/* Kickoff & Venue */}

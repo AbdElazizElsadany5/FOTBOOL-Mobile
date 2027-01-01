@@ -33,7 +33,7 @@ export type MainStackParamList = {
     venue?: string | null;
   };
   PlayerDetail: { id: string; name?: string; club?: string | null; photo?: string | null };
-  TeamDetail: { id: string; name?: string };
+  TeamDetail: { id: string; name?: string; logo?: string | null; leagueName?: string | null };
   AiAnalyst: undefined;
   Predictions: undefined;
   Games: undefined;

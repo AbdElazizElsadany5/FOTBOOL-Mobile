@@ -442,6 +442,36 @@ export const WORLD_COMPETITIONS = [
   { id: "eerste-divisie", name: "الدوري الهولندي الدرجة 2", region: "هولندا", icon: "🇳🇱", season: "2026/27", fantasy: false, kind: "league" as const },
 ] as const;
 
+export function resolveLeagueIdFromName(leagueName?: string | null): string | null {
+  const n = String(leagueName || "").toLowerCase().trim();
+  if (!n) return null;
+  if (n.includes("المصري") || n.includes("egyptian premier")) return "egypt";
+  if (n.includes("كأس مصر") || n.includes("egypt cup")) return "egypt-cup";
+  if (n.includes("السعودي") || n.includes("روشن") || n.includes("saudi")) return "saudi";
+  if (n.includes("الإنجليزي") || n.includes("البريميرليج") || n.includes("premier league")) return "pl";
+  if (n.includes("الإسباني") || n.includes("الليجا") || n.includes("la liga") || n.includes("laliga")) return "laliga";
+  if (n.includes("الإيطالي") || n.includes("serie a")) return "serie-a";
+  if (n.includes("الألماني") || n.includes("bundesliga")) return "bl1";
+  if (n.includes("الفرنسي") || n.includes("ligue 1")) return "ligue1";
+  if (n.includes("أبطال أوروبا") || n.includes("champions league")) {
+    if (n.includes("أفريقيا") || n.includes("إفريقيا") || n.includes("caf")) return "caf-cl";
+    return "ucl";
+  }
+  if (n.includes("الكونفدرالية") || n.includes("confederation")) return "caf-cc";
+  if (n.includes("الدوري الأوروبي") || n.includes("europa league")) return "uel";
+  if (n.includes("المؤتمر") || n.includes("conference")) return "uecl";
+  if (n.includes("التركي") || n.includes("super lig") || n.includes("süper lig")) return "turkey";
+  if (n.includes("الهولندي") || n.includes("eredivisie")) return "eredivisie";
+  if (n.includes("البرتغالي") || n.includes("primeira")) return "portugal";
+  if (n.includes("الأمريكي") || n.includes("mls")) return "mls";
+  if (n.includes("المغربي") || n.includes("المغربية") || n.includes("botola")) return "morocco";
+  if (n.includes("البرازيلي") || n.includes("brasileir")) return "brazil";
+  if (n.includes("الأرجنتيني") || n.includes("argentina")) return "argentina";
+  if (n.includes("أمم أفريقيا") || n.includes("afcon")) return "afcon";
+  if (n.includes("كأس العالم") || n.includes("world cup")) return "world-cup";
+  return null;
+}
+
 // ───────────── Auth & Profile (Shared MongoDB Backend) ─────────────
 export const mobileAuthApi = {
   login: (email: string, password: string) =>
