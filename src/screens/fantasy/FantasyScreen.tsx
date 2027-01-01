@@ -4,6 +4,7 @@ import {
   Text,
   ScrollView,
   Pressable,
+  TouchableOpacity,
   TextInput,
   ActivityIndicator,
   Modal,
@@ -208,9 +209,10 @@ const PickerPlayerRow = React.memo(function PickerPlayerRow({
   onPress: (p: FantasyPoolPlayer) => void;
 }) {
   return (
-    <Pressable
+    <TouchableOpacity
+      activeOpacity={0.8}
       onPress={() => onPress(player)}
-      style={({ pressed }) => ({
+      style={{
         paddingVertical: 10,
         paddingHorizontal: 12,
         borderRadius: 14,
@@ -221,8 +223,7 @@ const PickerPlayerRow = React.memo(function PickerPlayerRow({
         alignItems: "center",
         gap: 11,
         marginBottom: 8,
-        opacity: pressed ? 0.8 : 1,
-      })}
+      }}
     >
       <FantasyPlayerAvatar
         name={player.name}
@@ -276,7 +277,7 @@ const PickerPlayerRow = React.memo(function PickerPlayerRow({
           </Text>
         </View>
       </View>
-    </Pressable>
+    </TouchableOpacity>
   );
 });
 
@@ -1302,16 +1303,16 @@ export default function FantasyScreen() {
                 const sqCnt = hubSquadCounts[cid] || 0;
 
                 return (
-                  <Pressable
+                  <TouchableOpacity
                     key={cid}
+                    activeOpacity={0.85}
                     onPress={() => openLeague(cid)}
-                    style={({ pressed }) => ({
+                    style={{
                       borderRadius: 22,
                       overflow: "hidden",
                       borderWidth: 1.5,
                       borderColor: colors.cardBorder,
-                      opacity: pressed ? 0.9 : 1,
-                    })}
+                    }}
                   >
                     <LinearGradient
                       colors={themeMode === "light" ? ["#FFFFFF", "#F4FAF7"] : ["#132219", "#0B120E"]}
@@ -1392,7 +1393,7 @@ export default function FantasyScreen() {
                         <Ionicons name="arrow-back" size={16} color={colors.onAccent} />
                       </LinearGradient>
                     </LinearGradient>
-                  </Pressable>
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -1532,10 +1533,11 @@ export default function FantasyScreen() {
         </LinearGradient>
 
         {/* LEFT (شمال): Highest Squad Points — CLICKABLE! */}
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.8}
           disabled={!topSquad}
           onPress={() => topSquad && setShowTopSquadModal(true)}
-          style={({ pressed }) => ({
+          style={{
             flex: 1,
             backgroundColor: colors.card,
             borderWidth: 1.5,
@@ -1546,8 +1548,7 @@ export default function FantasyScreen() {
             alignItems: "center",
             justifyContent: "center",
             gap: 4,
-            opacity: pressed ? 0.8 : 1,
-          })}
+          }}
         >
           <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 10 }}>أعلى تشكيلة</Text>
           <Text style={{ color: colors.gold, fontFamily: fonts.display, fontSize: 28 }}>
@@ -1565,7 +1566,7 @@ export default function FantasyScreen() {
               {topSquad ? "عرض التشكيلة ↗" : "لم تبدأ"}
             </Text>
           </View>
-        </Pressable>
+        </TouchableOpacity>
       </View>
 
       {isUpcomingGw ? (
@@ -1623,13 +1624,13 @@ export default function FantasyScreen() {
               </Text>
             </Pressable>
 
-            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 }}>
-              <LeagueCrestBadge id={activeComp.id} size={32} fallbackIcon={activeComp.icon} />
-              <View>
-                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 14.5, textAlign: "right" }} numberOfLines={1}>
+            <View style={{ flex: 1, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, minWidth: 0 }}>
+              <LeagueCrestBadge id={activeComp.id} size={28} fallbackIcon={activeComp.icon} />
+              <View style={{ flexShrink: 1 }}>
+                <Text style={{ color: colors.ink, fontFamily: fonts.extra, fontSize: 13.5, textAlign: "right" }} numberOfLines={1}>
                   فانتازي {activeComp.name}
                 </Text>
-                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5, textAlign: "right" }}>
+                <Text style={{ color: colors.muted, fontFamily: fonts.bold, fontSize: 9.5, textAlign: "right" }} numberOfLines={1}>
                   {subPage === "home"
                     ? `موسم ${activeComp.season} · الجولة ${gwBoard?.selectedGw ?? 1}`
                     : subPage === "points"
@@ -1647,13 +1648,13 @@ export default function FantasyScreen() {
               onPress={() => void saveDraft()}
               disabled={saving}
               style={{
-                paddingHorizontal: 13,
-                paddingVertical: 8,
+                paddingHorizontal: 11,
+                paddingVertical: 7,
                 borderRadius: radius.pill,
                 backgroundColor: colors.neon,
               }}
             >
-              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11.5 }}>
+              <Text style={{ color: colors.onAccent, fontFamily: fonts.extra, fontSize: 11 }}>
                 {saving ? "..." : "حفظ"}
               </Text>
             </Pressable>
@@ -1686,9 +1687,10 @@ export default function FantasyScreen() {
 
               {/* Premium 2×2 Action Dashboard Grid */}
               <View style={{ flexDirection: "row-reverse", gap: 10 }}>
-                <Pressable
+                <TouchableOpacity
+                  activeOpacity={0.82}
                   onPress={() => setSubPage("points")}
-                  style={({ pressed }) => ({
+                  style={{
                     flex: 1,
                     borderRadius: 20,
                     padding: 15,
@@ -1696,8 +1698,12 @@ export default function FantasyScreen() {
                     borderWidth: 1.5,
                     borderColor: colors.neon,
                     gap: 10,
-                    opacity: pressed ? 0.85 : 1,
-                  })}
+                    shadowColor: "#000",
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                    elevation: 2,
+                  }}
                 >
                   <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                     <View
@@ -1724,11 +1730,12 @@ export default function FantasyScreen() {
                       ملعب النقاط والدكة
                     </Text>
                   </View>
-                </Pressable>
+                </TouchableOpacity>
 
-                <Pressable
+                <TouchableOpacity
+                  activeOpacity={0.82}
                   onPress={() => setSubPage("pick")}
-                  style={({ pressed }) => ({
+                  style={{
                     flex: 1,
                     borderRadius: 20,
                     padding: 15,
@@ -1736,8 +1743,12 @@ export default function FantasyScreen() {
                     borderWidth: 1.5,
                     borderColor: "#38BDF8",
                     gap: 10,
-                    opacity: pressed ? 0.85 : 1,
-                  })}
+                    shadowColor: "#000",
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                    elevation: 2,
+                  }}
                 >
                   <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                     <View
@@ -1753,7 +1764,7 @@ export default function FantasyScreen() {
                       <Ionicons name="shirt" size={21} color="#38BDF8" />
                     </View>
                     <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.surface }}>
-                      <Text style={{ color: "#38BDF8", fontFamily: fonts.extra, fontSize: 10.5 }}>{formationStr}</Text>
+                      <Text style={{ color: "#0284C7", fontFamily: fonts.extra, fontSize: 10.5 }}>{formationStr}</Text>
                     </View>
                   </View>
                   <View>
@@ -1764,13 +1775,14 @@ export default function FantasyScreen() {
                       التبديلات والكابتن (C/V)
                     </Text>
                   </View>
-                </Pressable>
+                </TouchableOpacity>
               </View>
 
               <View style={{ flexDirection: "row-reverse", gap: 10 }}>
-                <Pressable
+                <TouchableOpacity
+                  activeOpacity={0.82}
                   onPress={() => setSubPage("transfers")}
-                  style={({ pressed }) => ({
+                  style={{
                     flex: 1,
                     borderRadius: 20,
                     padding: 15,
@@ -1778,8 +1790,12 @@ export default function FantasyScreen() {
                     borderWidth: 1.5,
                     borderColor: colors.gold,
                     gap: 10,
-                    opacity: pressed ? 0.85 : 1,
-                  })}
+                    shadowColor: "#000",
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                    elevation: 2,
+                  }}
                 >
                   <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                     <View
@@ -1806,11 +1822,12 @@ export default function FantasyScreen() {
                       خطة كاملة · £{remaining.toFixed(1)}M
                     </Text>
                   </View>
-                </Pressable>
+                </TouchableOpacity>
 
-                <Pressable
+                <TouchableOpacity
+                  activeOpacity={0.82}
                   onPress={() => setSubPage("chips")}
-                  style={({ pressed }) => ({
+                  style={{
                     flex: 1,
                     borderRadius: 20,
                     padding: 15,
@@ -1818,8 +1835,12 @@ export default function FantasyScreen() {
                     borderWidth: 1.5,
                     borderColor: colors.cardBorder,
                     gap: 10,
-                    opacity: pressed ? 0.85 : 1,
-                  })}
+                    shadowColor: "#000",
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 3 },
+                    elevation: 2,
+                  }}
                 >
                   <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center" }}>
                     <View
@@ -1848,7 +1869,7 @@ export default function FantasyScreen() {
                       Triple C · Bench Boost
                     </Text>
                   </View>
-                </Pressable>
+                </TouchableOpacity>
               </View>
 
               {chosen.length < 15 ? (

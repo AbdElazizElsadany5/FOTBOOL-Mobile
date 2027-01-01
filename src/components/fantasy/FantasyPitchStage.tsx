@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { View, Text, Pressable, Dimensions } from "react-native";
+import { View, Text, Pressable, TouchableOpacity, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Rect, Line, Circle, Path } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
@@ -226,15 +226,15 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                     const shortName = p.name.trim().split(/\s+/).slice(-1)[0] || p.name;
 
                     return (
-                      <Pressable
+                      <TouchableOpacity
                         key={p.id}
+                        activeOpacity={0.85}
                         onPress={() => onPlayerPress?.(p)}
-                        style={({ pressed }) => ({
+                        style={{
                           width: cardW,
                           alignItems: "center",
-                          opacity: pressed ? 0.85 : 1,
                           transform: [{ scale: isSwapSelected ? 1.05 : 1 }],
-                        })}
+                        }}
                       >
                         {/* Floating Circular Player Portrait with Badges */}
                         <View style={{ position: "relative", zIndex: 2, marginBottom: -8 }}>
@@ -392,16 +392,17 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                             </Text>
                           </View>
                         </View>
-                      </Pressable>
+                      </TouchableOpacity>
                     );
                   })}
 
                   {/* Empty (+) Position Slots in Transfers Mode -> Tap opens Auto-Close Player Picker! */}
                   {Array.from({ length: emptySlots }).map((_, idx) => (
-                    <Pressable
+                    <TouchableOpacity
                       key={`${pos}-empty-${idx}`}
+                      activeOpacity={0.78}
                       onPress={() => onSlotPlusPress?.(pos)}
-                      style={({ pressed }) => ({
+                      style={{
                         width: cardW,
                         height: 86,
                         borderRadius: 13,
@@ -412,8 +413,7 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 6,
-                        opacity: pressed ? 0.75 : 1,
-                      })}
+                      }}
                     >
                       <View
                         style={{
@@ -430,7 +430,7 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                         <Ionicons name="add" size={20} color="#39FF88" />
                       </View>
                       <Text style={{ color: "#FFFFFF", fontFamily: fonts.extra, fontSize: 10 }}>{POS_AR[pos]}</Text>
-                    </Pressable>
+                    </TouchableOpacity>
                   ))}
 
                   {mode !== "transfers" && linePlayers.length === 0 ? (
@@ -496,10 +496,11 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
               const shortName = p.name.trim().split(/\s+/).slice(-1)[0] || p.name;
 
               return (
-                <Pressable
+                <TouchableOpacity
                   key={p.id}
+                  activeOpacity={0.82}
                   onPress={() => onPlayerPress?.(p)}
-                  style={({ pressed }) => ({
+                  style={{
                     flex: 1,
                     borderRadius: 13,
                     backgroundColor: colors.surface,
@@ -513,8 +514,7 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                     alignItems: "center",
                     overflow: "hidden",
                     gap: 3,
-                    opacity: pressed ? 0.8 : 1,
-                  })}
+                  }}
                 >
                   <View
                     style={{
@@ -570,7 +570,7 @@ const FantasyPitchStage = React.memo(function FantasyPitchStage({
                       {pts} ن
                     </Text>
                   </View>
-                </Pressable>
+                </TouchableOpacity>
               );
             })}
           </View>
